@@ -2,48 +2,63 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --lab-bg: #f6f1e6;
-  --lab-surface: #fbf8f1;
-  --lab-border: #c9beaa;
-  --lab-ink: #26211c;
-  --lab-muted: #6b6157;
-  --lab-accent: #8b1e2a;
-}
-
 @layer base {
-  html,
-  body {
-    background-color: var(--lab-bg);
-    color: var(--lab-ink);
-    font-feature-settings: "palt" 1;
+  html {
+    scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  ::selection {
-    background-color: #26211c;
-    color: #f6f1e6;
+  body {
+    background-color: #f4f4f5;
+    color: #18181b;
+    font-family:
+      'Hiragino Kaku Gothic ProN',
+      'Hiragino Sans',
+      'Yu Gothic UI',
+      'Yu Gothic',
+      'Meiryo',
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      sans-serif;
   }
 }
 
-/* パレット一覧などのスクロールバーをすっきり表示 */
-::-webkit-scrollbar {
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out both;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #d4d4d8 transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
-::-webkit-scrollbar-track {
-  background: #ede5d4;
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-::-webkit-scrollbar-thumb {
-  background: #b5a892;
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: #d4d4d8;
+  border-radius: 9999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #6b6157;
-}
-
-input[type='range'] {
-  cursor: pointer;
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background-color: #a1a1aa;
 }
