@@ -32,6 +32,7 @@ export type KimonoObiItemType = 'hanhaba' | 'kyobukuro' | 'kimono';
 
 export interface KimonoObiLabProps {
   defaultItemType?: KimonoObiItemType;
+  allowedItems?: KimonoObiItemType[];
 }
 
 interface HtmlToImageApi {
@@ -91,12 +92,26 @@ const INITIAL_CHECKER_DATA_URL =
 
 function parseItemTypeParam(
   raw: string | null,
-  fallback: KimonoObiItemType
+  fallback: KimonoObiItemType,
+  allowed: KimonoObiItemType[]
 ): KimonoObiItemType {
-  if (raw === 'hanhaba' || raw === 'kyobukuro' || raw === 'kimono') {
+  if (
+    (raw === 'hanhaba' || raw === 'kyobukuro' || raw === 'kimono') &&
+    allowed.includes(raw)
+  ) {
     return raw;
   }
-  return fallback;
+  return allowed.includes(fallback) ? fallback : allowed[0];
+}
+
+function getHeaderSubtitle(allowed: KimonoObiItemType[]): string {
+  if (allowed.length === 1 && allowed[0] === 'kimono') {
+    return '着物（反物幅38cm）× 日本の伝統色114色 × 幾何学6柄';
+  }
+  if (!allowed.includes('kimono')) {
+    return '半幅帯・京袋帯 × 日本の伝統色114色 × 幾何学6柄';
+  }
+  return '日本の伝統色114色 × 幾何学6柄';
 }
 
 function getColorNameFromHex(hex: string): string {
@@ -140,11 +155,23 @@ async function rotateImage90Degrees(imageUrl: string): Promise<string> {
 
 function KimonoObiLabContent({
   defaultItemType = 'hanhaba',
+  allowedItems,
 }: KimonoObiLabProps) {
+  const allowedKey =
+    allowedItems && allowedItems.length > 0
+      ? allowedItems.join(',')
+      : 'hanhaba,kyobukuro,kimono';
+
+  const resolvedAllowedItems = useMemo(
+    () => allowedKey.split(',') as KimonoObiItemType[],
+    [allowedKey]
+  );
+
   const searchParams = useSearchParams();
   const initialItem = parseItemTypeParam(
     searchParams.get('item'),
-    defaultItemType
+    defaultItemType,
+    resolvedAllowedItems
   );
 
   const [creationMode, setCreationMode] = useState<'geometric' | 'upload'>(
@@ -210,7 +237,8 @@ function KimonoObiLabContent({
   useEffect(() => {
     const nextItem = parseItemTypeParam(
       searchParams.get('item'),
-      defaultItemType
+      defaultItemType,
+      resolvedAllowedItems
     );
     if (nextItem !== prevUrlItemRef.current) {
       prevUrlItemRef.current = nextItem;
@@ -219,9 +247,10 @@ function KimonoObiLabContent({
         setDisplayMode('mockup');
       }
     }
-  }, [searchParams, defaultItemType, displayMode]);
+  }, [searchParams, defaultItemType, resolvedAllowedItems, displayMode]);
 
   const handleItemTypeChange = (nextType: KimonoObiItemType) => {
+    if (!resolvedAllowedItems.includes(nextType)) return;
     prevUrlItemRef.current = nextType;
     setItemType(nextType);
     if (nextType !== 'kyobukuro' && displayMode === 'trim') {
@@ -750,12 +779,13 @@ function KimonoObiLabContent({
     }
   };
 
+  const headerSubtitle = getHeaderSubtitle(resolvedAllowedItems);
+
   return (
     <div className="min-h-screen bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle="日本の伝統色114色 × 幾何学6柄" />
+      <LabHeader subtitle={headerSubtitle} />
 
       <main className="flex-1 w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-7 flex flex-col lg:flex-row lg:gap-8 xl:gap-10 items-start">
-        {/* 左側：純白プレビュー標本ステージ */}
         <div className="w-full lg:w-[56%] shrink-0">
           <PreviewArea
             imageUrl={activeImageUrl}
@@ -763,6 +793,7 @@ function KimonoObiLabContent({
             rotatedPatternUrl={rotatedPatternUrl}
             serialNumber={serialNumber}
             itemType={itemType}
+            allowedItems={resolvedAllowedItems}
             displayMode={displayMode}
             creationMode={creationMode}
             bgSizeMm={bgSizeMm}
@@ -791,17 +822,17 @@ function KimonoObiLabContent({
           />
         </div>
 
-        {/* 右側：モード切替 ＆ フラット操作パネル */}
         <div className="w-full lg:w-[44%] flex flex-col gap-3 mt-5 lg:mt-0">
           <div className="bg-white border border-neutral-200 p-0.5 flex">
             <button
               type="button"
               onClick={() => switchMode('geometric')}
-              className={`flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ${
-                creationMode === 'geometric'
+              className={
+                'flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ' +
+                (creationMode === 'geometric'
                   ? 'bg-neutral-950 text-white font-medium'
-                  : 'text-neutral-500 hover:text-neutral-950'
-              }`}
+                  : 'text-neutral-500 hover:text-neutral-950')
+              }
             >
               <span className="font-mono text-[9.5px] opacity-60">A</span>
               <span>幾何学・色無地</span>
@@ -809,11 +840,12 @@ function KimonoObiLabContent({
             <button
               type="button"
               onClick={() => switchMode('upload')}
-              className={`flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ${
-                creationMode === 'upload'
+              className={
+                'flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ' +
+                (creationMode === 'upload'
                   ? 'bg-neutral-950 text-white font-medium'
-                  : 'text-neutral-500 hover:text-neutral-950'
-              }`}
+                  : 'text-neutral-500 hover:text-neutral-950')
+              }
             >
               <span className="font-mono text-[9.5px] opacity-60">B</span>
               <span>手持ちの画像で試す</span>
@@ -838,7 +870,7 @@ function KimonoObiLabContent({
                 </div>
 
                 <p className="text-[11px] text-neutral-500 leading-relaxed">
-                  お手持ちのイラストやテキスタイル画像をアップロードして、半幅帯・京袋帯・着物の実寸比率でマッピング確認できます。
+                  お手持ちのイラストやテキスタイル画像をアップロードして、{ITEM_LABELS[itemType]}の実寸比率でマッピング確認できます。
                 </p>
 
                 <div
@@ -848,11 +880,12 @@ function KimonoObiLabContent({
                   }}
                   onDragLeave={() => setIsDragging(false)}
                   onDrop={handleDrop}
-                  className={`border border-dashed px-6 py-9 transition-colors flex flex-col items-center justify-center text-center ${
-                    isDragging
+                  className={
+                    'border border-dashed px-6 py-9 transition-colors flex flex-col items-center justify-center text-center ' +
+                    (isDragging
                       ? 'border-neutral-950 bg-neutral-100'
-                      : 'border-neutral-300 bg-neutral-50/60 hover:border-neutral-500'
-                  }`}
+                      : 'border-neutral-300 bg-neutral-50/60 hover:border-neutral-500')
+                  }
                 >
                   <label className="cursor-pointer flex flex-col items-center justify-center w-full">
                     <svg
@@ -1086,12 +1119,18 @@ function KimonoObiLabContent({
 
 export default function KimonoObiLab({
   defaultItemType = 'hanhaba',
+  allowedItems,
 }: KimonoObiLabProps) {
+  const fallbackSubtitle =
+    allowedItems && allowedItems.length > 0
+      ? getHeaderSubtitle(allowedItems)
+      : '日本の伝統色114色 × 幾何学6柄';
+
   return (
     <Suspense
       fallback={
         <div className="min-h-screen flex flex-col bg-[#fafafa]">
-          <LabHeader subtitle="日本の伝統色114色 × 幾何学6柄" />
+          <LabHeader subtitle={fallbackSubtitle} />
           <div className="flex-1 flex items-center justify-center">
             <p className="font-mono text-[11px] tracking-[0.2em] text-neutral-400">
               LOADING...
@@ -1100,7 +1139,10 @@ export default function KimonoObiLab({
         </div>
       }
     >
-      <KimonoObiLabContent defaultItemType={defaultItemType} />
+      <KimonoObiLabContent
+        defaultItemType={defaultItemType}
+        allowedItems={allowedItems}
+      />
     </Suspense>
   );
 }
