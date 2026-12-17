@@ -7,14 +7,31 @@ import { usePathname } from 'next/navigation';
 interface NavItem {
   href: string;
   label: string;
+  isActive: (pathname: string) => boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { href: '/', label: 'トップ' },
-  { href: '/kimono', label: '着物・帯' },
-  { href: '/zori', label: '草履' },
-  { href: '/haneri', label: '半襟' },
-  { href: '/obiage', label: '帯揚げ' },
+  {
+    href: '/',
+    label: '着物・帯',
+    isActive: (pathname) =>
+      pathname === '/' || pathname === '/kimono' || pathname.startsWith('/kimono/'),
+  },
+  {
+    href: '/zori',
+    label: '草履',
+    isActive: (pathname) => pathname === '/zori' || pathname.startsWith('/zori/'),
+  },
+  {
+    href: '/haneri',
+    label: '半襟',
+    isActive: (pathname) => pathname === '/haneri' || pathname.startsWith('/haneri/'),
+  },
+  {
+    href: '/obiage',
+    label: '帯揚げ',
+    isActive: (pathname) => pathname === '/obiage' || pathname.startsWith('/obiage/'),
+  },
 ];
 
 export interface LabHeaderProps {
@@ -26,79 +43,62 @@ export default function LabHeader({ subtitle, rightSlot }: LabHeaderProps) {
   const pathname = usePathname() || '/';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-[#c9beaa] bg-[#f6f1e6]/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
+    <header className="sticky top-0 z-50 w-full h-14 bg-zinc-900 text-white shadow-md border-b border-zinc-800">
+      <div className="mx-auto flex h-full w-full max-w-[1536px] items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
+        <div className="flex min-w-0 items-center gap-3 shrink-0">
           <Link
             href="/"
-            className="group flex shrink-0 items-center gap-2.5 text-[#26211c]"
+            className="flex items-baseline gap-2 whitespace-nowrap group"
           >
-            <span
-              aria-hidden="true"
-              className="grid h-7 w-7 grid-cols-2 grid-rows-2 border border-[#26211c]/30"
-            >
-              <span className="bg-[#8b1e2a]" />
-              <span className="bg-[#223a70]" />
-              <span className="bg-[#d0af4c]" />
-              <span className="bg-[#7ebea5]" />
+            <span className="text-xs sm:text-sm font-black tracking-widest text-white group-hover:text-zinc-200 transition-colors">
+              色の実験室
             </span>
-            <span className="flex flex-col leading-none">
-              <span className="text-sm font-semibold tracking-[0.2em] transition-colors group-hover:text-[#8b1e2a] sm:text-base">
-                色の実験室
-              </span>
-              <span className="mt-1 text-[10px] tracking-[0.18em] text-[#6b6157]">
-                IRO-LAB / ゴフクヤサン
-              </span>
+            <span className="hidden sm:inline text-[9px] font-bold tracking-[0.2em] text-zinc-400">
+              IRO-LAB
             </span>
           </Link>
 
           {subtitle && (
-            <span className="hidden truncate border-l border-[#c9beaa] pl-3 text-xs tracking-wider text-[#6b6157] md:inline">
+            <span className="hidden xl:inline truncate border-l border-zinc-700 pl-3 text-[11px] font-medium tracking-wider text-zinc-400">
               {subtitle}
             </span>
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
-          {rightSlot}
-          <a
-            href="https://store.gofukuyasan.com/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden border border-[#c9beaa] bg-[#fbf8f1] px-2.5 py-1 text-[11px] tracking-wider text-[#6b6157] transition-colors hover:border-[#26211c] hover:text-[#26211c] sm:inline-flex"
-          >
-            オンラインストア ↗
-          </a>
-        </div>
-      </div>
-
-      <nav
-        aria-label="実験室ナビゲーション"
-        className="border-t border-[#c9beaa]/60 bg-[#fbf8f1]/80"
-      >
-        <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-4 sm:gap-2 sm:px-6">
+        <nav
+          aria-label="シミュレーター切替"
+          className="flex items-center gap-1 overflow-x-auto scrollbar-thin"
+        >
           {NAV_ITEMS.map((item) => {
-            const isActive =
-              item.href === '/'
-                ? pathname === '/'
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
-
+            const active = item.isActive(pathname);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-xs tracking-[0.12em] transition-colors sm:px-4 ${
-                  isActive
-                    ? 'border-[#8b1e2a] font-semibold text-[#26211c]'
-                    : 'border-transparent text-[#6b6157] hover:border-[#c9beaa] hover:text-[#26211c]'
+                className={`shrink-0 whitespace-nowrap rounded-full px-2.5 sm:px-3.5 py-1 text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
+                  active
+                    ? 'bg-white text-zinc-900 shadow-sm'
+                    : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
                 }`}
               >
                 {item.label}
               </Link>
             );
           })}
+        </nav>
+
+        <div className="hidden md:flex shrink-0 items-center gap-2">
+          {rightSlot}
+          <a
+            href="https://store.gofukuyasan.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="whitespace-nowrap rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[10px] font-bold tracking-wider text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-700 hover:text-white"
+          >
+            STORE
+          </a>
         </div>
-      </nav>
+      </div>
     </header>
   );
 }
