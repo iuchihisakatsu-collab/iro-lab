@@ -8,9 +8,8 @@ import React, {
   useMemo,
   useRef,
   useState,
-  type DragEvent,
-  type MouseEvent,
 } from 'react';
+import type { DragEvent, MouseEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
   generateCheckerSvg,
@@ -19,22 +18,31 @@ import {
   generateGridSvg,
   generateStripeSvg,
   svgToHighResPng,
-  type DotLayout,
-  type StripeDirection,
 } from '../utils/geometricPatterns';
+import type { DotLayout, StripeDirection } from '../utils/geometricPatterns';
 import { TRADITIONAL_COLORS, UNIVERSAL_SCALE_FACTOR } from '../lib/constants';
 import { renderTiledGeometricPng } from '../lib/production/canvasRenderer';
 import { processMakeshopOrder } from '../lib/orders/makeshop';
 import LabHeader from './LabHeader';
 import PreviewArea from './preview/PreviewArea';
-import GeometricControlPanel, {
-  type GeoPatternType,
-} from './controls/GeometricControlPanel';
+import GeometricControlPanel from './controls/GeometricControlPanel';
+import type { GeoPatternType } from './controls/GeometricControlPanel';
 
 export type KimonoObiItemType = 'hanhaba' | 'kyobukuro' | 'kimono';
 
 export interface KimonoObiLabProps {
   defaultItemType?: KimonoObiItemType;
+}
+
+interface HtmlToImageApi {
+  toPng: (
+    node: HTMLElement,
+    options: { cacheBust: boolean; pixelRatio: number }
+  ) => Promise<string>;
+}
+
+interface WindowWithHtmlToImage {
+  htmlToImage?: HtmlToImageApi;
 }
 
 const ITEM_PREFIX: Record<KimonoObiItemType, string> = {
@@ -54,12 +62,32 @@ const INITIAL_PATTERN_COLOR = '#163b5c'; // 藍色
 const INITIAL_LINE_WIDTH = 20;
 
 const INITIAL_CHECKER_SVG =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">` +
-  `<rect width="40" height="40" fill="${INITIAL_BG_COLOR}"/>` +
-  `<rect x="0" y="0" width="${INITIAL_LINE_WIDTH}" height="${INITIAL_LINE_WIDTH}" fill="${INITIAL_PATTERN_COLOR}"/>` +
-  `<rect x="${INITIAL_LINE_WIDTH}" y="${INITIAL_LINE_WIDTH}" width="${INITIAL_LINE_WIDTH}" height="${INITIAL_LINE_WIDTH}" fill="${INITIAL_PATTERN_COLOR}"/>` +
-  `</svg>`;
-const INITIAL_CHECKER_DATA_URL = `data:image/svg+xml;utf8,${encodeURIComponent(INITIAL_CHECKER_SVG)}`;
+  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">' +
+  '<rect width="40" height="40" fill="' +
+  INITIAL_BG_COLOR +
+  '"/>' +
+  '<rect x="0" y="0" width="' +
+  String(INITIAL_LINE_WIDTH) +
+  '" height="' +
+  String(INITIAL_LINE_WIDTH) +
+  '" fill="' +
+  INITIAL_PATTERN_COLOR +
+  '"/>' +
+  '<rect x="' +
+  String(INITIAL_LINE_WIDTH) +
+  '" y="' +
+  String(INITIAL_LINE_WIDTH) +
+  '" width="' +
+  String(INITIAL_LINE_WIDTH) +
+  '" height="' +
+  String(INITIAL_LINE_WIDTH) +
+  '" fill="' +
+  INITIAL_PATTERN_COLOR +
+  '"/>' +
+  '</svg>';
+
+const INITIAL_CHECKER_DATA_URL =
+  'data:image/svg+xml;utf8,' + encodeURIComponent(INITIAL_CHECKER_SVG);
 
 function parseItemTypeParam(
   raw: string | null,
@@ -79,7 +107,12 @@ function getColorNameFromHex(hex: string): string {
 }
 
 function createSerialId(prefix: string): string {
-  return `IRO-${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+  return 'IRO-' + prefix + '-' + String(Math.floor(1000 + Math.random() * 9000));
+}
+
+function stripFileExtension(fileName: string): string {
+  const dotIndex = fileName.lastIndexOf('.');
+  return dotIndex > 0 ? fileName.slice(0, dotIndex) : fileName;
 }
 
 async function rotateImage90Degrees(imageUrl: string): Promise<string> {
@@ -232,7 +265,11 @@ function KimonoObiLabContent({
     const dotPitch = dotRadius * 2 + gapWidth;
 
     if (geoPatternType === 'plain') {
-      svgString = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="${geoBgColor}"/></svg>`;
+      svgString =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<rect width="100" height="100" fill="' +
+        geoBgColor +
+        '"/></svg>';
       tileSize = 100;
     } else if (geoPatternType === 'stripe') {
       svgString = generateStripeSvg({
@@ -278,7 +315,7 @@ function KimonoObiLabContent({
     }
 
     setBgSizeMm(tileSize);
-    const svgDataUrl = `data:image/svg+xml;utf8,${encodeURIComponent(svgString)}`;
+    const svgDataUrl = 'data:image/svg+xml;utf8,' + encodeURIComponent(svgString);
     setImageUrl(svgDataUrl);
     setRotatedPatternUrl('');
 
@@ -311,10 +348,10 @@ function KimonoObiLabContent({
     if (geoPatternType === 'checker') baseName = '市松模様';
 
     if (geoPatternType === 'plain') {
-      setPatternTitle(bgName ? `${bgName}の色無地` : '色無地');
+      setPatternTitle(bgName ? bgName + 'の色無地' : '色無地');
     } else {
       const mainColor = patName || bgName;
-      setPatternTitle(mainColor ? `${mainColor}の${baseName}` : baseName);
+      setPatternTitle(mainColor ? mainColor + 'の' + baseName : baseName);
     }
   }, [
     creationMode,
@@ -358,7 +395,7 @@ function KimonoObiLabContent({
       try {
         const url = await uploadBase64ToBlob(
           base64,
-          `custom_obi_${Date.now()}.png`
+          'custom_obi_' + String(Date.now()) + '.png'
         );
         if (url) setCustomObiUrl(url);
       } catch (err) {
@@ -378,7 +415,7 @@ function KimonoObiLabContent({
       try {
         const url = await uploadBase64ToBlob(
           base64,
-          `custom_hara_${Date.now()}.png`
+          'custom_hara_' + String(Date.now()) + '.png'
         );
         if (url) setCustomHaraUrl(url);
       } catch (err) {
@@ -397,10 +434,10 @@ function KimonoObiLabContent({
     setErrorMsg('');
     setUploadingImage(true);
 
-    const cleanFileName = file.name.replace(/\.[^/.]+$/, '');
-    const newSerial = `USER-${Math.floor(1000 + Math.random() * 9000)}`;
+    const cleanFileName = stripFileExtension(file.name);
+    const newSerial = 'USER-' + String(Math.floor(1000 + Math.random() * 9000));
     const nextTitle = cleanFileName
-      ? `${cleanFileName}（持ち込み）`
+      ? cleanFileName + '（持ち込み）'
       : '持ち込み図案';
 
     setUploadedTitle(nextTitle);
@@ -416,7 +453,7 @@ function KimonoObiLabContent({
       try {
         const url = await uploadBase64ToBlob(
           base64Data,
-          `${newSerial}_original.png`
+          newSerial + '_original.png'
         );
         if (url) {
           setUploadedBlobUrl(url);
@@ -449,31 +486,43 @@ function KimonoObiLabContent({
   };
 
   const specSummary = useMemo(() => {
-    const lines = [`アイテム: ${ITEM_LABELS[itemType]}`];
+    const lines = ['アイテム: ' + ITEM_LABELS[itemType]];
     if (creationMode === 'geometric') {
       const bgName = getColorNameFromHex(geoBgColor) || geoBgColor.toUpperCase();
       const patName =
         getColorNameFromHex(geoPatternColor) || geoPatternColor.toUpperCase();
+      let stripeDirLabel = '斜め';
+      if (stripeDir === 'vertical') stripeDirLabel = '縦縞';
+      if (stripeDir === 'horizontal') stripeDirLabel = '横縞';
+      const dotLayoutLabel = dotLayout === 'staggered' ? '千鳥' : '正方格子';
       const typeLabels: Record<GeoPatternType, string> = {
         plain: '無地',
-        stripe: `縞（${stripeDir === 'vertical' ? '縦縞' : stripeDir === 'horizontal' ? '横縞' : '斜め'}）`,
-        dot: `水玉（${dotLayout === 'staggered' ? '千鳥' : '正方格子'}）`,
+        stripe: '縞（' + stripeDirLabel + '）',
+        dot: '水玉（' + dotLayoutLabel + '）',
         grid: '格子',
         gingham: 'ギンガムチェック',
         checker: '市松',
       };
-      lines.push(`柄: ${typeLabels[geoPatternType]} / 1リピート ${bgSizeMm}mm角`);
+      lines.push(
+        '柄: ' + typeLabels[geoPatternType] + ' / 1リピート ' + String(bgSizeMm) + 'mm角'
+      );
       if (geoPatternType === 'plain') {
-        lines.push(`無地の色: ${bgName} (${geoBgColor.toUpperCase()})`);
+        lines.push('無地の色: ' + bgName + ' (' + geoBgColor.toUpperCase() + ')');
       } else {
-        lines.push(`地色: ${bgName} (${geoBgColor.toUpperCase()})`);
-        lines.push(`柄色: ${patName} (${geoPatternColor.toUpperCase()})`);
+        lines.push('地色: ' + bgName + ' (' + geoBgColor.toUpperCase() + ')');
+        lines.push(
+          '柄色: ' + patName + ' (' + geoPatternColor.toUpperCase() + ')'
+        );
         if (geoPatternType === 'dot') {
-          lines.push(`玉の直径: ${dotRadius * 2}mm / 間隔: ${gapWidth}mm`);
+          lines.push(
+            '玉の直径: ' + String(dotRadius * 2) + 'mm / 間隔: ' + String(gapWidth) + 'mm'
+          );
         } else if (geoPatternType === 'checker') {
-          lines.push(`マス幅: ${lineWidth}mm`);
+          lines.push('マス幅: ' + String(lineWidth) + 'mm');
         } else {
-          lines.push(`線の太さ: ${lineWidth}mm / 間隔: ${gapWidth}mm`);
+          lines.push(
+            '線の太さ: ' + String(lineWidth) + 'mm / 間隔: ' + String(gapWidth) + 'mm'
+          );
         }
       }
     } else {
@@ -483,7 +532,9 @@ function KimonoObiLabContent({
     if (itemType === 'hanhaba' || itemType === 'kyobukuro') {
       const liningName =
         getColorNameFromHex(obiLiningColor) || obiLiningColor.toUpperCase();
-      lines.push(`裏地色（参考）: ${liningName} (${obiLiningColor.toUpperCase()})`);
+      lines.push(
+        '裏地色（参考）: ' + liningName + ' (' + obiLiningColor.toUpperCase() + ')'
+      );
       if (itemType === 'kyobukuro' && customHaraUrl) {
         lines.push('前腹（胴回り）: 個別画像指定あり');
       }
@@ -494,8 +545,9 @@ function KimonoObiLabContent({
       const obiageName =
         getColorNameFromHex(kimonoObiageColor) ||
         kimonoObiageColor.toUpperCase();
+      const obiCoordSuffix = customObiUrl ? ' / 帯（個別画像）' : '';
       lines.push(
-        `参考コーデ: 半衿 ${haneriName} / 帯揚 ${obiageName}${customObiUrl ? ' / 帯（個別画像）' : ''}`
+        '参考コーデ: 半衿 ' + haneriName + ' / 帯揚 ' + obiageName + obiCoordSuffix
       );
     }
 
@@ -536,7 +588,7 @@ function KimonoObiLabContent({
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${serialNumber || 'iro-lab'}_original.png`;
+      a.download = (serialNumber || 'iro-lab') + '_original.png';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -554,14 +606,7 @@ function KimonoObiLabContent({
     if (!previewContainerRef.current) return;
     try {
       setMockupSubmitting(true);
-      const win = window as unknown as {
-        htmlToImage?: {
-          toPng: (
-            node: HTMLElement,
-            options: { cacheBust: boolean; pixelRatio: number }
-          ) => Promise<string>;
-        };
-      };
+      const win = window as unknown as WindowWithHtmlToImage;
 
       if (!win.htmlToImage) {
         await new Promise<void>((resolve, reject) => {
@@ -586,7 +631,8 @@ function KimonoObiLabContent({
 
       const a = document.createElement('a');
       a.href = dataUrl;
-      a.download = `${serialNumber || 'mapping'}_${itemType}_mockup.png`;
+      a.download =
+        (serialNumber || 'mapping') + '_' + itemType + '_mockup.png';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -632,7 +678,7 @@ function KimonoObiLabContent({
       if (finalImg && finalImg.startsWith('data:')) {
         const uploadedUrl = await uploadBase64ToBlob(
           finalImg,
-          `${validSerial}_${itemType}.png`
+          validSerial + '_' + itemType + '.png'
         );
         if (!uploadedUrl) {
           throw new Error('画像データのアップロードに失敗しました。');
@@ -641,7 +687,7 @@ function KimonoObiLabContent({
       }
 
       if (itemType === 'kyobukuro' && customHaraUrl) {
-        finalImg = `${finalImg}, ${customHaraUrl}`;
+        finalImg = finalImg + ', ' + customHaraUrl;
       }
 
       const finalTitle = patternTitle.trim() || '（無題）';
@@ -968,4 +1014,53 @@ function KimonoObiLabContent({
               stripeDir={stripeDir}
               setStripeDir={setStripeDir}
               dotLayout={dotLayout}
-              
+              setDotLayout={setDotLayout}
+              dotRadius={dotRadius}
+              setDotRadius={setDotRadius}
+              gapWidth={gapWidth}
+              setGapWidth={setGapWidth}
+              lineWidth={lineWidth}
+              setLineWidth={setLineWidth}
+              geoBgColor={geoBgColor}
+              setGeoBgColor={setGeoBgColor}
+              geoPatternColor={geoPatternColor}
+              setGeoPatternColor={setGeoPatternColor}
+              showGeoPaletteFor={showGeoPaletteFor}
+              setShowGeoPaletteFor={setShowGeoPaletteFor}
+              patternTitle={patternTitle}
+              setPatternTitle={setPatternTitle}
+              serialNumber={serialNumber}
+              imageUrl={activeImageUrl}
+              bgSizeMm={bgSizeMm}
+              isSubmittingOrder={isSubmittingOrder}
+              errorMsg={errorMsg}
+              handleDownloadOriginal={handleDownloadOriginal}
+              handleOrderClick={handleOrderClick}
+            />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default function KimonoObiLab({
+  defaultItemType = 'hanhaba',
+}: KimonoObiLabProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex flex-col bg-[#f4f4f5]">
+          <LabHeader subtitle="日本の伝統色114色 × 幾何学6柄・帯/着物シミュレーター" />
+          <div className="flex-1 flex items-center justify-center">
+            <p className="text-zinc-400 text-sm font-bold tracking-widest">
+              LOADING...
+            </p>
+          </div>
+        </div>
+      }
+    >
+      <KimonoObiLabContent defaultItemType={defaultItemType} />
+    </Suspense>
+  );
+}
