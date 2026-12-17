@@ -14,28 +14,38 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   {
     href: '/',
-    label: '着物・帯',
+    label: '帯',
     code: '01',
     isActive: (pathname) =>
-      pathname === '/' || pathname === '/kimono' || pathname.startsWith('/kimono/'),
+      pathname === '/' || pathname === '/obi' || pathname.startsWith('/obi/'),
+  },
+  {
+    href: '/kimono',
+    label: '着物',
+    code: '02',
+    isActive: (pathname) =>
+      pathname === '/kimono' || pathname.startsWith('/kimono/'),
   },
   {
     href: '/zori',
     label: '草履',
-    code: '02',
-    isActive: (pathname) => pathname === '/zori' || pathname.startsWith('/zori/'),
+    code: '03',
+    isActive: (pathname) =>
+      pathname === '/zori' || pathname.startsWith('/zori/'),
   },
   {
     href: '/haneri',
     label: '半襟',
-    code: '03',
-    isActive: (pathname) => pathname === '/haneri' || pathname.startsWith('/haneri/'),
+    code: '04',
+    isActive: (pathname) =>
+      pathname === '/haneri' || pathname.startsWith('/haneri/'),
   },
   {
     href: '/obiage',
     label: '帯揚げ',
-    code: '04',
-    isActive: (pathname) => pathname === '/obiage' || pathname.startsWith('/obiage/'),
+    code: '05',
+    isActive: (pathname) =>
+      pathname === '/obiage' || pathname.startsWith('/obiage/'),
   },
 ];
 
@@ -87,16 +97,13 @@ export default function LabHeader({ subtitle, rightSlot }: LabHeaderProps) {
         >
           {NAV_ITEMS.map((item) => {
             const active = item.isActive(pathname);
+            const linkClass =
+              'relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 sm:px-0.5 text-[11px] sm:text-[12px] tracking-[0.08em] transition-colors ' +
+              (active
+                ? 'font-semibold text-neutral-950'
+                : 'font-normal text-neutral-500 hover:text-neutral-950');
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 sm:px-0.5 text-[11px] sm:text-[12px] tracking-[0.08em] transition-colors ${
-                  active
-                    ? 'font-semibold text-neutral-950'
-                    : 'font-normal text-neutral-500 hover:text-neutral-950'
-                }`}
-              >
+              <Link key={item.href} href={item.href} className={linkClass}>
                 <span className="hidden md:inline font-mono text-[9px] text-neutral-400 tabular-nums">
                   {item.code}
                 </span>
