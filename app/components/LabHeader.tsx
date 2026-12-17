@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 interface NavItem {
   href: string;
   label: string;
+  code: string;
   isActive: (pathname: string) => boolean;
 }
 
@@ -14,22 +15,26 @@ const NAV_ITEMS: NavItem[] = [
   {
     href: '/',
     label: '着物・帯',
+    code: '01',
     isActive: (pathname) =>
       pathname === '/' || pathname === '/kimono' || pathname.startsWith('/kimono/'),
   },
   {
     href: '/zori',
     label: '草履',
+    code: '02',
     isActive: (pathname) => pathname === '/zori' || pathname.startsWith('/zori/'),
   },
   {
     href: '/haneri',
     label: '半襟',
+    code: '03',
     isActive: (pathname) => pathname === '/haneri' || pathname.startsWith('/haneri/'),
   },
   {
     href: '/obiage',
     label: '帯揚げ',
+    code: '04',
     isActive: (pathname) => pathname === '/obiage' || pathname.startsWith('/obiage/'),
   },
 ];
@@ -43,31 +48,42 @@ export default function LabHeader({ subtitle, rightSlot }: LabHeaderProps) {
   const pathname = usePathname() || '/';
 
   return (
-    <header className="sticky top-0 z-50 w-full h-14 bg-zinc-900 text-white shadow-md border-b border-zinc-800">
-      <div className="mx-auto flex h-full w-full max-w-[1536px] items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-50 w-full h-14 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
+      <div className="mx-auto flex h-full w-full max-w-[1480px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
+        {/* 左：ブランド・ラボ識別 */}
         <div className="flex min-w-0 items-center gap-3 shrink-0">
           <Link
             href="/"
-            className="flex items-baseline gap-2 whitespace-nowrap group"
+            className="flex items-center gap-2.5 whitespace-nowrap group"
           >
-            <span className="text-xs sm:text-sm font-black tracking-widest text-white group-hover:text-zinc-200 transition-colors">
+            <span
+              aria-hidden="true"
+              className="grid grid-cols-2 gap-[2px] shrink-0"
+            >
+              <span className="h-[5px] w-[5px] bg-neutral-950" />
+              <span className="h-[5px] w-[5px] bg-neutral-400" />
+              <span className="h-[5px] w-[5px] bg-neutral-200" />
+              <span className="h-[5px] w-[5px] bg-neutral-700" />
+            </span>
+            <span className="text-[13px] font-semibold tracking-[0.14em] text-neutral-950">
               色の実験室
             </span>
-            <span className="hidden sm:inline text-[9px] font-bold tracking-[0.2em] text-zinc-400">
+            <span className="hidden sm:inline font-mono text-[9.5px] tracking-[0.2em] text-neutral-400 border-l border-neutral-200 pl-2.5">
               IRO-LAB
             </span>
           </Link>
 
           {subtitle && (
-            <span className="hidden xl:inline truncate border-l border-zinc-700 pl-3 text-[11px] font-medium tracking-wider text-zinc-400">
+            <span className="hidden xl:inline truncate text-[10.5px] tracking-[0.04em] text-neutral-400 pl-1">
               {subtitle}
             </span>
           )}
         </div>
 
+        {/* 中央：フラット下線タブ */}
         <nav
           aria-label="シミュレーター切替"
-          className="flex items-center gap-1 overflow-x-auto scrollbar-thin"
+          className="flex h-full items-stretch gap-1 sm:gap-5 overflow-x-auto scrollbar-thin"
         >
           {NAV_ITEMS.map((item) => {
             const active = item.isActive(pathname);
@@ -75,27 +91,49 @@ export default function LabHeader({ subtitle, rightSlot }: LabHeaderProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`shrink-0 whitespace-nowrap rounded-full px-2.5 sm:px-3.5 py-1 text-[10px] sm:text-xs font-bold tracking-wider transition-all ${
+                className={`relative flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2 sm:px-0.5 text-[11px] sm:text-[12px] tracking-[0.08em] transition-colors ${
                   active
-                    ? 'bg-white text-zinc-900 shadow-sm'
-                    : 'text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                    ? 'font-semibold text-neutral-950'
+                    : 'font-normal text-neutral-500 hover:text-neutral-950'
                 }`}
               >
-                {item.label}
+                <span className="hidden md:inline font-mono text-[9px] text-neutral-400 tabular-nums">
+                  {item.code}
+                </span>
+                <span>{item.label}</span>
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-[1.5px] bg-neutral-950"
+                  />
+                )}
               </Link>
             );
           })}
         </nav>
 
-        <div className="hidden md:flex shrink-0 items-center gap-2">
+        {/* 右：外部リンク */}
+        <div className="hidden md:flex shrink-0 items-center gap-3">
           {rightSlot}
           <a
             href="https://store.gofukuyasan.com/"
             target="_blank"
             rel="noopener noreferrer"
-            className="whitespace-nowrap rounded border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[10px] font-bold tracking-wider text-zinc-200 transition-colors hover:border-zinc-500 hover:bg-zinc-700 hover:text-white"
+            className="whitespace-nowrap font-mono text-[10px] tracking-[0.16em] text-neutral-500 transition-colors hover:text-neutral-950 flex items-center gap-1"
           >
-            STORE
+            <span>STORE</span>
+            <svg
+              viewBox="0 0 12 12"
+              width="10"
+              height="10"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              aria-hidden="true"
+            >
+              <path d="M3.5 2.5h6v6" />
+              <path d="M9.5 2.5L2.5 9.5" />
+            </svg>
           </a>
         </div>
       </div>
