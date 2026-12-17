@@ -232,13 +232,11 @@ function KimonoObiLabContent({
     }
   };
 
-  // 現在アクティブな画像URL（モード切替時に保持）
   const activeImageUrl =
     creationMode === 'upload' && uploadedImageUrl ? uploadedImageUrl : imageUrl;
   const activeBlobUrl =
     creationMode === 'upload' && uploadedBlobUrl ? uploadedBlobUrl : blobUrl;
 
-  // 持ち込み画像の半幅帯90度回転
   useEffect(() => {
     const src = activeBlobUrl || activeImageUrl;
     if (!src) {
@@ -255,7 +253,6 @@ function KimonoObiLabContent({
     }
   }, [activeBlobUrl, activeImageUrl, creationMode, itemType]);
 
-  // 幾何学パターンの生成（app/utils/geometricPatterns.ts 使用）
   const updateGeometricPattern = useCallback(async () => {
     if (creationMode !== 'geometric') return;
 
@@ -504,7 +501,11 @@ function KimonoObiLabContent({
         checker: '市松',
       };
       lines.push(
-        '柄: ' + typeLabels[geoPatternType] + ' / 1リピート ' + String(bgSizeMm) + 'mm角'
+        '柄: ' +
+          typeLabels[geoPatternType] +
+          ' / 1リピート ' +
+          String(bgSizeMm) +
+          'mm角'
       );
       if (geoPatternType === 'plain') {
         lines.push('無地の色: ' + bgName + ' (' + geoBgColor.toUpperCase() + ')');
@@ -515,13 +516,21 @@ function KimonoObiLabContent({
         );
         if (geoPatternType === 'dot') {
           lines.push(
-            '玉の直径: ' + String(dotRadius * 2) + 'mm / 間隔: ' + String(gapWidth) + 'mm'
+            '玉の直径: ' +
+              String(dotRadius * 2) +
+              'mm / 間隔: ' +
+              String(gapWidth) +
+              'mm'
           );
         } else if (geoPatternType === 'checker') {
           lines.push('マス幅: ' + String(lineWidth) + 'mm');
         } else {
           lines.push(
-            '線の太さ: ' + String(lineWidth) + 'mm / 間隔: ' + String(gapWidth) + 'mm'
+            '線の太さ: ' +
+              String(lineWidth) +
+              'mm / 間隔: ' +
+              String(gapWidth) +
+              'mm'
           );
         }
       }
@@ -533,7 +542,11 @@ function KimonoObiLabContent({
       const liningName =
         getColorNameFromHex(obiLiningColor) || obiLiningColor.toUpperCase();
       lines.push(
-        '裏地色（参考）: ' + liningName + ' (' + obiLiningColor.toUpperCase() + ')'
+        '裏地色（参考）: ' +
+          liningName +
+          ' (' +
+          obiLiningColor.toUpperCase() +
+          ')'
       );
       if (itemType === 'kyobukuro' && customHaraUrl) {
         lines.push('前腹（胴回り）: 個別画像指定あり');
@@ -547,7 +560,11 @@ function KimonoObiLabContent({
         kimonoObiageColor.toUpperCase();
       const obiCoordSuffix = customObiUrl ? ' / 帯（個別画像）' : '';
       lines.push(
-        '参考コーデ: 半衿 ' + haneriName + ' / 帯揚 ' + obiageName + obiCoordSuffix
+        '参考コーデ: 半衿 ' +
+          haneriName +
+          ' / 帯揚 ' +
+          obiageName +
+          obiCoordSuffix
       );
     }
 
@@ -660,7 +677,6 @@ function KimonoObiLabContent({
         setSerialNumber(validSerial);
       }
 
-      // 幾何学モードは必ず40cm角の高解像度PNGを生成して送信
       if (creationMode === 'geometric' && imageUrl) {
         try {
           finalImg = await renderTiledGeometricPng(
@@ -735,12 +751,12 @@ function KimonoObiLabContent({
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f4f5] text-zinc-900 flex flex-col">
-      <LabHeader subtitle="日本の伝統色114色 × 幾何学6柄・帯/着物シミュレーター" />
+    <div className="min-h-screen bg-[#fafafa] text-neutral-900 flex flex-col">
+      <LabHeader subtitle="日本の伝統色114色 × 幾何学6柄" />
 
-      <main className="w-full max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col lg:flex-row lg:gap-8 items-start justify-center">
-        {/* 左側：プレビューエリア（実写マスクPNG 29枚） */}
-        <div className="w-full lg:w-[55%] shrink-0">
+      <main className="flex-1 w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-7 flex flex-col lg:flex-row lg:gap-8 xl:gap-10 items-start">
+        {/* 左側：純白プレビュー標本ステージ */}
+        <div className="w-full lg:w-[56%] shrink-0">
           <PreviewArea
             imageUrl={activeImageUrl}
             blobUrl={activeBlobUrl}
@@ -775,128 +791,142 @@ function KimonoObiLabContent({
           />
         </div>
 
-        {/* 右側：モード切替タブ ＆ 操作パネル */}
-        <div className="w-full lg:w-[45%] flex flex-col gap-3 mt-4 lg:mt-0">
-          <div className="bg-white border border-zinc-300 shadow-sm p-1.5 flex gap-1 rounded-sm">
+        {/* 右側：モード切替 ＆ フラット操作パネル */}
+        <div className="w-full lg:w-[44%] flex flex-col gap-3 mt-5 lg:mt-0">
+          <div className="bg-white border border-neutral-200 p-0.5 flex">
             <button
               type="button"
               onClick={() => switchMode('geometric')}
-              className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded transition-all ${
+              className={`flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ${
                 creationMode === 'geometric'
-                  ? 'bg-zinc-900 text-white shadow'
-                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                  ? 'bg-neutral-950 text-white font-medium'
+                  : 'text-neutral-500 hover:text-neutral-950'
               }`}
             >
-              色無地・格子・縞・水玉
+              <span className="font-mono text-[9.5px] opacity-60">A</span>
+              <span>幾何学・色無地</span>
             </button>
             <button
               type="button"
               onClick={() => switchMode('upload')}
-              className={`flex-1 py-2 text-[11px] sm:text-xs font-bold rounded transition-all ${
+              className={`flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ${
                 creationMode === 'upload'
-                  ? 'bg-zinc-900 text-white shadow'
-                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                  ? 'bg-neutral-950 text-white font-medium'
+                  : 'text-neutral-500 hover:text-neutral-950'
               }`}
             >
-              手持ちの画像で試す
+              <span className="font-mono text-[9.5px] opacity-60">B</span>
+              <span>手持ちの画像で試す</span>
             </button>
           </div>
 
           {creationMode === 'upload' ? (
-            <div className="bg-white border border-zinc-200 shadow-sm p-5 sm:p-7 flex flex-col gap-5 animate-fade-in rounded-sm text-left">
-              <div>
-                <h2 className="text-sm font-black text-zinc-900 tracking-wider mb-1">
-                  自作・持ち込み画像のシミュレーション
-                </h2>
-                <p className="text-[11px] text-zinc-500 leading-relaxed">
+            <div className="bg-white border border-neutral-200 divide-y divide-neutral-200 animate-fade-in text-left">
+              <section className="p-5 sm:p-6 space-y-4">
+                <div className="flex items-baseline justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] tracking-[0.16em] text-neutral-400">
+                      01
+                    </span>
+                    <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">
+                      画像を取り込む
+                    </h2>
+                  </div>
+                  <span className="font-mono text-[9.5px] tracking-[0.16em] text-neutral-400">
+                    UPLOAD
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-neutral-500 leading-relaxed">
                   お手持ちのイラストやテキスタイル画像をアップロードして、半幅帯・京袋帯・着物の実寸比率でマッピング確認できます。
                 </p>
-              </div>
 
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragging(true);
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
-                className={`border-2 border-dashed rounded p-6 transition-colors flex flex-col items-center justify-center text-center ${
-                  isDragging
-                    ? 'border-zinc-900 bg-zinc-100'
-                    : 'border-zinc-300 bg-zinc-50 hover:bg-zinc-100/80'
-                }`}
-              >
-                <label className="cursor-pointer flex flex-col items-center justify-center w-full">
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="24"
-                    height="24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="mb-2 text-zinc-500"
-                  >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                  <span className="text-xs font-bold text-zinc-800 mb-1">
-                    {uploadingImage
-                      ? '画像をアップロード中...'
-                      : '画像を選択、またはここにドロップ'}
-                  </span>
-                  <span className="text-[10px] text-zinc-500">
-                    推奨：正方形 (1:1) / PNG・JPEG・WebP
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/png, image/jpeg, image/webp"
-                    onChange={handleUserImageUpload}
-                    disabled={uploadingImage}
-                    className="hidden"
-                  />
-                </label>
-              </div>
-
-              {errorMsg && (
-                <div className="p-3 bg-red-50 text-red-600 border border-red-200 text-xs font-bold rounded">
-                  {errorMsg}
-                </div>
-              )}
-
-              {uploadedImageUrl && (
-                <div className="p-3 bg-zinc-100 border border-zinc-200 rounded flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <img
-                      src={uploadedImageUrl}
-                      alt=""
-                      className="w-10 h-10 object-cover rounded border border-zinc-300 shrink-0"
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={handleDrop}
+                  className={`border border-dashed px-6 py-9 transition-colors flex flex-col items-center justify-center text-center ${
+                    isDragging
+                      ? 'border-neutral-950 bg-neutral-100'
+                      : 'border-neutral-300 bg-neutral-50/60 hover:border-neutral-500'
+                  }`}
+                >
+                  <label className="cursor-pointer flex flex-col items-center justify-center w-full">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="22"
+                      height="22"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.4"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className="mb-3 text-neutral-400"
+                      aria-hidden="true"
+                    >
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span className="text-[12px] font-medium text-neutral-900 mb-1">
+                      {uploadingImage
+                        ? '画像を読み込み中...'
+                        : 'ファイルを選択、またはドロップ'}
+                    </span>
+                    <span className="font-mono text-[9.5px] tracking-[0.1em] text-neutral-400">
+                      1:1 SQUARE RECOMMENDED / PNG・JPG・WEBP
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/png, image/jpeg, image/webp"
+                      onChange={handleUserImageUpload}
+                      disabled={uploadingImage}
+                      className="hidden"
                     />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-zinc-900 truncate">
-                        {patternTitle}
-                      </p>
-                      <p className="text-[10px] font-mono text-zinc-500">
-                        {serialNumber}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded shrink-0">
-                    反映中
-                  </span>
+                  </label>
                 </div>
-              )}
+
+                {errorMsg && (
+                  <div className="px-3 py-2.5 bg-white text-red-700 border border-red-200 text-[11px] leading-relaxed">
+                    {errorMsg}
+                  </div>
+                )}
+
+                {uploadedImageUrl && (
+                  <div className="p-3 border border-neutral-200 bg-neutral-50/60 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={uploadedImageUrl}
+                        alt=""
+                        className="w-10 h-10 object-cover border border-neutral-200 bg-white shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-neutral-950 truncate">
+                          {patternTitle}
+                        </p>
+                        <p className="font-mono text-[9.5px] tracking-[0.1em] text-neutral-400">
+                          {serialNumber}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="font-mono text-[9px] tracking-[0.14em] text-neutral-600 border border-neutral-300 bg-white px-2 py-0.5 shrink-0">
+                      ACTIVE
+                    </span>
+                  </div>
+                )}
+              </section>
 
               {itemType === 'kyobukuro' && (
-                <div className="p-3 bg-zinc-50 border border-zinc-200 rounded flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
+                <section className="p-5 sm:p-6 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
-                      <span className="text-[11px] font-bold text-zinc-800">
-                        京袋帯：前腹（胴回り）の個別画像
+                      <span className="text-[11px] font-medium text-neutral-900">
+                        前腹（胴回り）の個別画像
                       </span>
-                      <p className="text-[9.5px] text-zinc-500">
+                      <p className="text-[10px] text-neutral-400 mt-0.5">
                         お太鼓と別の柄を合わせたい場合のみ設定
                       </p>
                     </div>
@@ -904,16 +934,16 @@ function KimonoObiLabContent({
                       <button
                         type="button"
                         onClick={() => setCustomHaraUrl(null)}
-                        className="text-[10px] text-red-600 underline font-bold"
+                        className="font-mono text-[10px] text-neutral-500 underline underline-offset-2 hover:text-neutral-950"
                       >
                         解除
                       </button>
                     )}
                   </div>
-                  <label className="py-2 text-[10px] font-bold text-center rounded border border-zinc-300 bg-white hover:bg-zinc-100 cursor-pointer transition-colors block">
+                  <label className="py-2 text-[11px] tracking-[0.06em] text-center border border-neutral-300 bg-white hover:border-neutral-950 cursor-pointer transition-colors block text-neutral-800">
                     {customHaraUrl
                       ? '前腹の画像を変更する'
-                      : '前腹の個別画像をアップロード'}
+                      : '前腹の個別画像を選択'}
                     <input
                       type="file"
                       accept="image/*"
@@ -921,17 +951,17 @@ function KimonoObiLabContent({
                       className="hidden"
                     />
                   </label>
-                </div>
+                </section>
               )}
 
               {itemType === 'kimono' && (
-                <div className="p-3 bg-zinc-50 border border-zinc-200 rounded flex flex-col gap-2">
-                  <div className="flex items-center justify-between">
+                <section className="p-5 sm:p-6 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
                     <div>
-                      <span className="text-[11px] font-bold text-zinc-800">
-                        着物：合わせ帯の個別画像
+                      <span className="text-[11px] font-medium text-neutral-900">
+                        合わせ帯の個別画像
                       </span>
-                      <p className="text-[9.5px] text-zinc-500">
+                      <p className="text-[10px] text-neutral-400 mt-0.5">
                         お持ちの帯柄をプレビューに重ねたい場合のみ設定
                       </p>
                     </div>
@@ -939,16 +969,16 @@ function KimonoObiLabContent({
                       <button
                         type="button"
                         onClick={() => setCustomObiUrl(null)}
-                        className="text-[10px] text-red-600 underline font-bold"
+                        className="font-mono text-[10px] text-neutral-500 underline underline-offset-2 hover:text-neutral-950"
                       >
                         解除
                       </button>
                     )}
                   </div>
-                  <label className="py-2 text-[10px] font-bold text-center rounded border border-zinc-300 bg-white hover:bg-zinc-100 cursor-pointer transition-colors block">
+                  <label className="py-2 text-[11px] tracking-[0.06em] text-center border border-neutral-300 bg-white hover:border-neutral-950 cursor-pointer transition-colors block text-neutral-800">
                     {customObiUrl
                       ? '帯の画像を変更する'
-                      : '帯の個別画像をアップロード'}
+                      : '帯の個別画像を選択'}
                     <input
                       type="file"
                       accept="image/*"
@@ -956,17 +986,17 @@ function KimonoObiLabContent({
                       className="hidden"
                     />
                   </label>
-                </div>
+                </section>
               )}
 
               {uploadedImageUrl && (
-                <div className="space-y-3 border-t border-zinc-200 pt-4">
+                <section className="p-5 sm:p-6 space-y-4 bg-neutral-50/40">
                   <div>
                     <label
                       htmlFor="upload-pattern-title"
-                      className="block text-xs font-bold text-zinc-800 mb-1"
+                      className="block font-mono text-[9.5px] tracking-[0.14em] text-neutral-400 mb-1.5"
                     >
-                      作品名
+                      TITLE / 作品名
                     </label>
                     <input
                       id="upload-pattern-title"
@@ -976,34 +1006,37 @@ function KimonoObiLabContent({
                         setPatternTitle(e.target.value);
                         setUploadedTitle(e.target.value);
                       }}
-                      className="w-full border border-zinc-300 p-2 bg-zinc-50 text-xs font-bold rounded focus:outline-none focus:border-zinc-900 focus:bg-white"
+                      className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium text-neutral-950 focus:outline-none focus:border-neutral-950"
                     />
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleDownloadOriginal}
-                    className="w-full py-2.5 text-xs font-bold text-zinc-800 bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 rounded transition-colors"
-                  >
-                    ↓ アップロード原寸画像を保存
-                  </button>
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={handleOrderClick}
+                      disabled={uploadingImage || isSubmittingOrder}
+                      className="w-full py-3.5 px-4 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-50 text-white text-[13px] font-medium tracking-[0.1em] transition-colors"
+                    >
+                      {uploadingImage
+                        ? '画像を準備中...'
+                        : isSubmittingOrder
+                          ? 'デザインデータを送信中...'
+                          : 'この持ち込み画像で仕立てる →'}
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={handleOrderClick}
-                    disabled={uploadingImage || isSubmittingOrder}
-                    className="w-full py-3.5 text-center text-xs sm:text-sm font-black tracking-widest text-white bg-[#8b1e2a] hover:bg-[#721822] rounded shadow-md transition-colors disabled:opacity-50"
-                  >
-                    {uploadingImage
-                      ? '画像を準備中...'
-                      : isSubmittingOrder
-                        ? 'デザインデータを送信中...'
-                        : 'この持ち込み画像で仕立てる ＞'}
-                  </button>
-                  <p className="text-[9.5px] text-zinc-500 text-center leading-relaxed">
+                    <button
+                      type="button"
+                      onClick={handleDownloadOriginal}
+                      className="w-full py-2.5 px-4 bg-white border border-neutral-300 hover:border-neutral-950 text-neutral-800 text-[11px] tracking-[0.08em] transition-colors"
+                    >
+                      原寸画像を保存
+                    </button>
+                  </div>
+
+                  <p className="text-[10px] text-neutral-400 leading-relaxed">
                     ※第三者の著作権・商標権を侵害する画像の制作は承れません。製作前にスタッフが確認いたします。
                   </p>
-                </div>
+                </section>
               )}
             </div>
           ) : (
@@ -1040,6 +1073,13 @@ function KimonoObiLabContent({
           )}
         </div>
       </main>
+
+      <footer className="border-t border-neutral-200 bg-white">
+        <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
+          <span>IRO-LAB / 色の実験室</span>
+          <span>400mm MASTER SPECIFICATION</span>
+        </div>
+      </footer>
     </div>
   );
 }
@@ -1050,10 +1090,10 @@ export default function KimonoObiLab({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex flex-col bg-[#f4f4f5]">
-          <LabHeader subtitle="日本の伝統色114色 × 幾何学6柄・帯/着物シミュレーター" />
+        <div className="min-h-screen flex flex-col bg-[#fafafa]">
+          <LabHeader subtitle="日本の伝統色114色 × 幾何学6柄" />
           <div className="flex-1 flex items-center justify-center">
-            <p className="text-zinc-400 text-sm font-bold tracking-widest">
+            <p className="font-mono text-[11px] tracking-[0.2em] text-neutral-400">
               LOADING...
             </p>
           </div>
