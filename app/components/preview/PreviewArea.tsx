@@ -10,6 +10,7 @@ export interface PreviewAreaProps {
   rotatedPatternUrl: string;
   serialNumber: string;
   itemType: 'hanhaba' | 'kyobukuro' | 'kimono';
+  allowedItems?: Array<'hanhaba' | 'kyobukuro' | 'kimono'>;
   displayMode: 'mockup' | 'trim' | 'data';
   creationMode: 'geometric' | 'upload';
   bgSizeMm: number;
@@ -49,6 +50,12 @@ const ITEM_LABEL_JP: Record<'hanhaba' | 'kyobukuro' | 'kimono', string> = {
   kimono: '着物',
 };
 
+const ITEM_LABEL_EN: Record<'hanhaba' | 'kyobukuro' | 'kimono', string> = {
+  hanhaba: 'HANHABA OBI',
+  kyobukuro: 'KYOBUKURO OBI',
+  kimono: 'KIMONO',
+};
+
 function getColorLabel(hex: string): string {
   const found = TRADITIONAL_COLORS.find(
     (c) => c.hex.toLowerCase() === hex.toLowerCase()
@@ -63,6 +70,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
     rotatedPatternUrl,
     serialNumber,
     itemType,
+    allowedItems,
     displayMode,
     creationMode,
     bgSizeMm,
@@ -95,6 +103,11 @@ export default function PreviewArea(props: PreviewAreaProps) {
   >(null);
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
   const [showTuningPanel, setShowTuningPanel] = useState<boolean>(false);
+
+  const visibleItems: Array<'hanhaba' | 'kyobukuro' | 'kimono'> =
+    allowedItems && allowedItems.length > 0
+      ? allowedItems
+      : ['hanhaba', 'kyobukuro', 'kimono'];
 
   // 1. 半幅帯パーツ定義（確定数値）
   const [hanhabaOffsets, setHanhabaOffsets] = useState([
@@ -241,7 +254,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
 
   const patternBgValue = 'url("' + effectivePatternUrl + '")';
 
-  // 全アイテム共通・実寸ロック黄金比率（マスター400mm角基準）
   const baseScale =
     creationMode === 'geometric'
       ? bgSizeMm * UNIVERSAL_SCALE_FACTOR
@@ -263,7 +275,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
     };
   };
 
-  // 半幅帯マッピング
   const renderHanhabaLayers = () => (
     <div className="relative w-full h-full overflow-hidden bg-white">
       {hanhabaOffsets.map((layer) => (
@@ -316,7 +327,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
     </div>
   );
 
-  // 京袋帯マッピング
   const renderKyobukuroLayers = () => (
     <div className="relative w-full h-full overflow-hidden bg-white">
       <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 10 }}>
@@ -396,7 +406,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
     </div>
   );
 
-  // 着物マッピング
   const renderKimonoLayers = () => (
     <div className="relative w-full h-full overflow-hidden bg-white">
       <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 1 }}>
@@ -498,32 +507,43 @@ export default function PreviewArea(props: PreviewAreaProps) {
       ref={previewRef}
       className="w-full shrink-0 lg:sticky lg:top-20 z-30 flex flex-col gap-2.5"
     >
-      {/* メイン標本カード（完全フラット・白基調） */}
       <div className="bg-white border border-neutral-200 overflow-hidden animate-fade-in">
-        {/* ラボ上帯：アイテム切替 ＋ 標本ID */}
+        {/* ラボ上帯：アイテム切替（または単独ラベル） ＋ 標本ID */}
         <div className="px-4 py-2.5 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2 bg-white">
-          <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200">
-            {(['hanhaba', 'kyobukuro', 'kimono'] as const).map((type) => {
-              const active = itemType === type;
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => {
-                    handleItemTypeChange(type);
-                    setActiveFloatPalette(null);
-                  }}
-                  className={`px-3 py-1 text-[11px] tracking-[0.06em] transition-colors ${
-                    active
-                      ? 'bg-neutral-950 text-white font-medium'
-                      : 'text-neutral-600 hover:text-neutral-950'
-                  }`}
-                >
-                  {ITEM_LABEL_JP[type]}
-                </button>
-              );
-            })}
-          </div>
+          {visibleItems.length > 1 ? (
+            <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200">
+              {visibleItems.map((type) => {
+                const active = itemType === type;
+                const btnClass =
+                  'px-3 py-1 text-[11px] tracking-[0.06em] transition-colors ' +
+                  (active
+                    ? 'bg-neutral-950 text-white font-medium'
+                    : 'text-neutral-600 hover:text-neutral-950');
+                return (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => {
+                      handleItemTypeChange(type);
+                      setActiveFloatPalette(null);
+                    }}
+                    className={btnClass}
+                  >
+                    {ITEM_LABEL_JP[type]}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-2.5">
+              <span className="px-2.5 py-1 text-[11px] font-medium tracking-[0.08em] bg-neutral-950 text-white">
+                {ITEM_LABEL_JP[itemType]}
+              </span>
+              <span className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
+                {ITEM_LABEL_EN[itemType]}
+              </span>
+            </div>
+          )}
 
           <div className="flex items-center gap-3 font-mono text-[10px] tracking-[0.12em] text-neutral-400 tabular-nums">
             <span className="hidden sm:inline">
@@ -541,11 +561,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
             <button
               type="button"
               onClick={() => setDisplayMode('mockup')}
-              className={`relative py-2.5 text-[11px] tracking-[0.06em] whitespace-nowrap transition-colors ${
-                displayMode === 'mockup'
+              className={
+                'relative py-2.5 text-[11px] tracking-[0.06em] whitespace-nowrap transition-colors ' +
+                (displayMode === 'mockup'
                   ? 'text-neutral-950 font-medium'
-                  : 'text-neutral-500 hover:text-neutral-900'
-              }`}
+                  : 'text-neutral-500 hover:text-neutral-900')
+              }
             >
               実寸マッピング
               {displayMode === 'mockup' && (
@@ -557,11 +578,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
               <button
                 type="button"
                 onClick={() => setDisplayMode('trim')}
-                className={`relative py-2.5 text-[11px] tracking-[0.06em] whitespace-nowrap transition-colors ${
-                  displayMode === 'trim'
+                className={
+                  'relative py-2.5 text-[11px] tracking-[0.06em] whitespace-nowrap transition-colors ' +
+                  (displayMode === 'trim'
                     ? 'text-neutral-950 font-medium'
-                    : 'text-neutral-500 hover:text-neutral-900'
-                }`}
+                    : 'text-neutral-500 hover:text-neutral-900')
+                }
               >
                 34cm 裁断範囲
                 {displayMode === 'trim' && (
@@ -573,11 +595,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
             <button
               type="button"
               onClick={() => setDisplayMode('data')}
-              className={`relative py-2.5 text-[11px] tracking-[0.06em] whitespace-nowrap transition-colors ${
-                displayMode === 'data'
+              className={
+                'relative py-2.5 text-[11px] tracking-[0.06em] whitespace-nowrap transition-colors ' +
+                (displayMode === 'data'
                   ? 'text-neutral-950 font-medium'
-                  : 'text-neutral-500 hover:text-neutral-900'
-              }`}
+                  : 'text-neutral-500 hover:text-neutral-900')
+              }
             >
               {itemType === 'hanhaba' ? '18cm 反復データ' : '40cm 原画データ'}
               {displayMode === 'data' && (
@@ -610,9 +633,8 @@ export default function PreviewArea(props: PreviewAreaProps) {
           </button>
         </div>
 
-        {/* 描画ステージ（完全な純白・影なし・極細L字レジストレーション印） */}
+        {/* 描画ステージ（純白） */}
         <div className="bg-white relative flex flex-col items-center justify-center px-5 py-7 sm:px-10 sm:py-10 min-h-[360px] sm:min-h-[470px]">
-          {/* 四隅のラボ・レジストレーションマーク（保存対象外） */}
           <span aria-hidden="true" className="pointer-events-none absolute top-3.5 left-3.5 h-3 w-3 border-t border-l border-neutral-300" />
           <span aria-hidden="true" className="pointer-events-none absolute top-3.5 right-3.5 h-3 w-3 border-t border-r border-neutral-300" />
           <span aria-hidden="true" className="pointer-events-none absolute bottom-3.5 left-3.5 h-3 w-3 border-b border-l border-neutral-300" />
@@ -661,7 +683,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
           {displayMode === 'data' && (
             <div className="flex flex-col items-center w-full animate-fade-in gap-3">
               {itemType === 'hanhaba' ? (
-                <>
+                <React.Fragment>
                   <div
                     className="relative mx-auto border border-neutral-200 bg-white overflow-hidden"
                     style={{ width: '216px', height: '460px' }}
@@ -684,9 +706,9 @@ export default function PreviewArea(props: PreviewAreaProps) {
                   <span className="font-mono text-[10px] tracking-[0.12em] text-neutral-400 tabular-nums">
                     CUT 180mm（中央基準・左右各 110mm カット）
                   </span>
-                </>
+                </React.Fragment>
               ) : (
-                <>
+                <React.Fragment>
                   <div className="relative w-[260px] sm:w-[390px] aspect-square mx-auto border border-neutral-200 bg-white overflow-hidden">
                     <div
                       className="absolute inset-0"
@@ -706,17 +728,17 @@ export default function PreviewArea(props: PreviewAreaProps) {
                   <span className="font-mono text-[10px] tracking-[0.12em] text-neutral-400 tabular-nums">
                     MASTER 400 × 400 mm（REPEAT {bgSizeMm}mm 角）
                   </span>
-                </>
+                </React.Fragment>
               )}
             </div>
           )}
         </div>
 
-        {/* 下部ラボバー：座標パーツ指定 ＋ スケール数値 ＋ 画像保存 */}
+        {/* 下部ラボバー */}
         <div className="border-t border-neutral-200 bg-neutral-50/60 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {itemType === 'kimono' ? (
-              <>
+              <React.Fragment>
                 <button
                   type="button"
                   onClick={() =>
@@ -724,11 +746,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       activeFloatPalette === 'haneri' ? null : 'haneri'
                     )
                   }
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ${
-                    activeFloatPalette === 'haneri'
+                  className={
+                    'flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ' +
+                    (activeFloatPalette === 'haneri'
                       ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                  }`}
+                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')
+                  }
                 >
                   <span
                     className="h-2.5 w-2.5 border border-black/15 shrink-0"
@@ -743,11 +766,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       activeFloatPalette === 'obiage' ? null : 'obiage'
                     )
                   }
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ${
-                    activeFloatPalette === 'obiage'
+                  className={
+                    'flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ' +
+                    (activeFloatPalette === 'obiage'
                       ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                  }`}
+                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')
+                  }
                 >
                   <span
                     className="h-2.5 w-2.5 border border-black/15 shrink-0"
@@ -762,11 +786,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       activeFloatPalette === 'obi' ? null : 'obi'
                     )
                   }
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ${
-                    activeFloatPalette === 'obi'
+                  className={
+                    'flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ' +
+                    (activeFloatPalette === 'obi'
                       ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                  }`}
+                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')
+                  }
                 >
                   <span
                     className="h-2.5 w-2.5 border border-black/15 shrink-0"
@@ -774,9 +799,9 @@ export default function PreviewArea(props: PreviewAreaProps) {
                   />
                   <span>帯{customObiUrl ? '（画像）' : ''}</span>
                 </button>
-              </>
+              </React.Fragment>
             ) : itemType === 'kyobukuro' ? (
-              <>
+              <React.Fragment>
                 <button
                   type="button"
                   onClick={() =>
@@ -784,11 +809,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       activeFloatPalette === 'lining' ? null : 'lining'
                     )
                   }
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ${
-                    activeFloatPalette === 'lining'
+                  className={
+                    'flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ' +
+                    (activeFloatPalette === 'lining'
                       ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                  }`}
+                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')
+                  }
                 >
                   <span
                     className="h-2.5 w-2.5 border border-black/15 shrink-0"
@@ -803,15 +829,16 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       activeFloatPalette === 'hara' ? null : 'hara'
                     )
                   }
-                  className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ${
-                    activeFloatPalette === 'hara'
+                  className={
+                    'flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ' +
+                    (activeFloatPalette === 'hara'
                       ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                  }`}
+                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')
+                  }
                 >
                   <span>前腹{customHaraUrl ? '（個別画像）' : '（連動）'}</span>
                 </button>
-              </>
+              </React.Fragment>
             ) : (
               <button
                 type="button"
@@ -820,11 +847,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
                     activeFloatPalette === 'lining' ? null : 'lining'
                   )
                 }
-                className={`flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ${
-                  activeFloatPalette === 'lining'
+                className={
+                  'flex items-center gap-1.5 px-2.5 py-1 text-[10.5px] border transition-colors ' +
+                  (activeFloatPalette === 'lining'
                     ? 'bg-neutral-950 text-white border-neutral-950'
-                    : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
-                }`}
+                    : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')
+                }
               >
                 <span
                   className="h-2.5 w-2.5 border border-black/15 shrink-0"
@@ -852,7 +880,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
           </div>
         </div>
 
-        {/* 展開パレット（キャンバスに被せないフラットトレイ） */}
+        {/* 展開パレット */}
         {activeFloatPalette && (
           <div className="border-t border-neutral-200 bg-white px-4 py-3.5 animate-fade-in">
             <div className="flex items-center justify-between mb-2.5">
@@ -884,20 +912,22 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       setCustomHaraUrl?.(null);
                       setActiveFloatPalette(null);
                     }}
-                    className={`flex-1 py-2 text-[11px] border transition-colors ${
-                      !customHaraUrl
+                    className={
+                      'flex-1 py-2 text-[11px] border transition-colors ' +
+                      (!customHaraUrl
                         ? 'bg-neutral-950 text-white border-neutral-950'
-                        : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
-                    }`}
+                        : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900')
+                    }
                   >
                     太鼓柄と連動
                   </button>
                   <label
-                    className={`flex-1 py-2 text-[11px] text-center border cursor-pointer transition-colors ${
-                      customHaraUrl
+                    className={
+                      'flex-1 py-2 text-[11px] text-center border cursor-pointer transition-colors ' +
+                      (customHaraUrl
                         ? 'bg-neutral-950 text-white border-neutral-950'
-                        : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
-                    }`}
+                        : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900')
+                    }
                   >
                     画像を選択
                     <input
@@ -919,20 +949,22 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 <button
                   type="button"
                   onClick={() => setCustomObiUrl?.(null)}
-                  className={`flex-1 py-1.5 text-[11px] border transition-colors ${
-                    !customObiUrl
+                  className={
+                    'flex-1 py-1.5 text-[11px] border transition-colors ' +
+                    (!customObiUrl
                       ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
-                  }`}
+                      : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900')
+                  }
                 >
                   伝統色無地
                 </button>
                 <label
-                  className={`flex-1 py-1.5 text-[11px] text-center border cursor-pointer transition-colors ${
-                    customObiUrl
+                  className={
+                    'flex-1 py-1.5 text-[11px] text-center border cursor-pointer transition-colors ' +
+                    (customObiUrl
                       ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900'
-                  }`}
+                      : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-900')
+                  }
                 >
                   画像を選択
                   <input
@@ -1108,7 +1140,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
         </div>
       )}
 
-      {/* 全画面拡大モーダル（純白ステージ） */}
+      {/* 全画面拡大モーダル */}
       {isZoomModalOpen && (
         <div
           style={{ zIndex: 99999 }}
