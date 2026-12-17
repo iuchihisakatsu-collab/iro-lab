@@ -1,0 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --lab-bg: #f6f1e6;
+  --lab-surface: #fbf8f1;
+  --lab-border: #c9beaa;
+  --lab-ink: #26211c;
+  --lab-muted: #6b6157;
+  --lab-accent: #8b1e2a;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--lab-bg);
+    color: var(--lab-ink);
+    font-feature-settings: "palt" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: #26211c;
+    color: #f6f1e6;
+  }
+}
+
+/* パレット一覧などのスクロールバーをすっきり表示 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #ede5d4;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #b5a892;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6b6157;
+}
+
+input[type='range'] {
+  cursor: pointer;
+}
