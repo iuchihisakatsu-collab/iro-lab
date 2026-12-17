@@ -72,7 +72,7 @@ const INITIAL_HANERI_LAYERS: HaneriLayerSpec[] = [
     label: '後ろ首元（衣紋側）',
     src: '/haneri01.png',
     z: 10,
-    rot: 0,
+    rot: 90,
     scale: 100,
     shiftX: 0,
     shiftY: 0,
@@ -104,6 +104,7 @@ const INITIAL_HANERI_LAYERS: HaneriLayerSpec[] = [
 // 衿元キャンバス幅を約320mm相当として柄の実寸比率を計算
 const HANERI_LOGICAL_WIDTH_MM = 320;
 const TILE_CANVAS_SIZE = 384;
+const QUICK_ROT_DEGREES: number[] = [-90, 0, 90, 180];
 
 const SHADING_OPACITY: Record<ShadingMode, number> = {
   none: 0,
@@ -859,8 +860,8 @@ function HaneriLayerAdjustPanel({
             </div>
             <input
               type="range"
-              min="-60"
-              max="60"
+              min="-180"
+              max="180"
               step="0.5"
               value={activeLayer.rot}
               onChange={(e) =>
@@ -868,6 +869,23 @@ function HaneriLayerAdjustPanel({
               }
               className="lab-slider"
             />
+            <div className="mt-2 flex gap-1">
+              {QUICK_ROT_DEGREES.map((deg) => (
+                <button
+                  key={deg}
+                  type="button"
+                  onClick={() => onUpdateField(activeLayer.id, 'rot', deg)}
+                  className={
+                    'flex-1 py-0.5 font-mono text-[9.5px] border transition-colors ' +
+                    (Math.abs(activeLayer.rot - deg) < 0.01
+                      ? 'bg-neutral-950 text-white border-neutral-950'
+                      : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-950')
+                  }
+                >
+                  {formatSignedDeg(deg)}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
