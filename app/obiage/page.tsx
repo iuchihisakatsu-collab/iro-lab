@@ -73,52 +73,21 @@ interface ObiageRenderLayer {
 
 const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
   {
-    id: 'back',
-    shortLabel: '01 裏面',
-    label: '折り返し裏（中央の裏）',
-    filesLabel: 'obiage01.png',
+    id: 'back', shortLabel: '01 裏面', label: '折り返し裏（中央の裏）', filesLabel: 'obiage01.png',
     quad: { tl: [68.0, 17.0], tr: [82.0, 19.0], br: [75.0, 32.0], bl: [64.0, 29.0] },
-    widthMm: 120,
-    lengthMm: 120,
-    scale: 100,
-    texRot: 0,
-    shiftX: 0,
-    shiftY: 0,
-    segments: 8,
-    flatRot: 40,
+    widthMm: 120, lengthMm: 120, scale: 100, texRot: 0, shiftX: 0, shiftY: 0, segments: 8, flatRot: 40,
   },
   {
-    id: 'right',
-    shortLabel: '02・04 右面',
-    label: '右面・本体（02 中央＋04 端A）',
-    filesLabel: 'obiage02.png / obiage04.png',
-    quad: { tl: [70.0, 15.0], tr: [102.0, 19.0], br: [55.0, 92.0], bl: [-3.0, 78.0] },
-    widthMm: 160,
-    lengthMm: 420,
-    scale: 100,
-    texRot: 0,
-    shiftX: 0,
-    shiftY: 0,
-    segments: 14,
-    flatRot: 40,
+    id: 'right', shortLabel: '02・04 右面', label: '右面・本体（02 中央＋04 端A）', filesLabel: 'obiage02.png / obiage04.png',
+    quad: { tl: [83.4, 9.3], tr: [115.8, 18.9], br: [54.7, 91.7], bl: [11.1, 64.3] },
+    widthMm: 160, lengthMm: 420, scale: 100, texRot: 0, shiftX: 0, shiftY: 0, segments: 14, flatRot: 40,
   },
   {
-    id: 'left',
-    shortLabel: '03・05 左面',
-    label: '左羽根（03 中央＋05 端B）',
-    filesLabel: 'obiage03.png / obiage05.png',
-    quad: { tl: [73.0, 17.0], tr: [76.0, 26.0], br: [-3.0, 62.0], bl: [-3.0, 38.0] },
-    widthMm: 150,
-    lengthMm: 440,
-    scale: 100,
-    texRot: 0,
-    shiftX: 0,
-    shiftY: 0,
-    segments: 14,
-    flatRot: 52,
+    id: 'left', shortLabel: '03・05 左面', label: '左羽根（03 中央＋05 端B）', filesLabel: 'obiage03.png / obiage05.png',
+    quad: { tl: [65.0, 18.2], tr: [79.8, 34.6], br: [10.0, 69.6], bl: [-3.2, 42.8] },
+    widthMm: 150, lengthMm: 440, scale: 100, texRot: 0, shiftX: 0, shiftY: 0, segments: 14, flatRot: 52,
   },
 ];
-
 const INITIAL_BACK_DESAT_PCT = 35;
 
 const OBIAGE_IMAGES = {
@@ -1282,7 +1251,7 @@ export default function ObiagePage() {
     setSubmitResult(null);
   };
   const handleRotateBlocks = () => {
-    setTricolorBlocks((p) => ({ sideA: p.sideB, center: p.sideA, sideB: p.sideA === p.center ? p.center : p.center }));
+    setTricolorBlocks((p) => ({ sideA: p.sideB, center: p.sideA, sideB: p.center }));
     setSubmitResult(null);
   };
   const handleShuffleColors = () => {
