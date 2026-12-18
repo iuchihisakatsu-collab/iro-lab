@@ -108,9 +108,8 @@ interface SpecTokenPayload {
 
 // ============================================================================
 // メーカー仕様：鼻緒の裏地・ツボで選択可能なカラー設定
-// ・白浮きを抑えた落ち着いたオフホワイトを初期値に設定しています。
-// ・将来カラーが増えたら buildAllowedUraColors / buildAllowedTsuboColors に追加、
-//   114色すべて解放する場合は null を返してください。
+// ・将来カラーが増えたら配列に { id, name, hex } を追加してください。
+// ・伝統色114色すべてを解放する場合は null を返してください。
 // ============================================================================
 const INITIAL_OFF_WHITE_HEX = '#e2ded3';
 
@@ -122,29 +121,28 @@ function buildAllowedTsuboColors(offWhiteHex: string): AllowedPartColor[] | null
   return [{ id: 'off_white', name: 'オフホワイト', hex: offWhiteHex }];
 }
 
-// 再調整中は true にして画面上に「メッシュ・位置調整」ボタンを表示（確定後に false にすると ?debug=1 専用になります）
-const ENABLE_ADJUST_UI_BUTTON = true;
+// 本番確定済みのため通常は非表示（再調整したい時は /zori?debug=1 で開けます）
+const ENABLE_ADJUST_UI_BUTTON = false;
 const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:zori-adjust-draft:v2';
-const LEGACY_DRAFT_STORAGE_KEY = 'iro-lab:zori-adjust-draft:v1';
 
-// 画像全体の表示サイズ・位置（枠フィット初期値）
+// 画像全体の表示サイズ・位置（確定値）
 const INITIAL_STAGE_VIEW: ZoriStageView = {
   zoom: 1.22,
-  offsetX: 0,
-  offsetY: 0,
+  offsetX: 0.6,
+  offsetY: -4.4,
 };
 
-// 縦長10×50cm原稿の「縦縞」を鼻緒の長手方向と一致させる初期設定
+// 縦長10×50cm原稿の「縦縞」を鼻緒の長手方向と一致させる確定設定
 const INITIAL_HANAO_ROTATE_90 = true;
 
-// 鼻緒4本のベジェカーブ初期値
+// 鼻緒4本のベジェカーブ（確定値）
 const INITIAL_HANAO_CURVES: HanaoCurveSpec[] = [
   {
     id: 'back_far',
     label: '奥の草履・奥側',
-    p0: [14.5, 43.2],
-    p1: [21.0, 35.0],
-    p2: [29.0, 31.0],
+    p0: [14.4, 44.1],
+    p1: [21.9, 34.3],
+    p2: [33.1, 28.8],
     p3: [37.5, 32.0],
     widthPct: 4.5,
     scale: 0.68,
@@ -155,9 +153,9 @@ const INITIAL_HANAO_CURVES: HanaoCurveSpec[] = [
   {
     id: 'back_near',
     label: '奥の草履・手前側',
-    p0: [16.5, 46.8],
-    p1: [26.0, 42.5],
-    p2: [40.0, 38.8],
+    p0: [15.5, 47.7],
+    p1: [29.0, 41.1],
+    p2: [49.9, 33.0],
     p3: [52.5, 40.2],
     widthPct: 7.0,
     scale: 0.78,
@@ -169,8 +167,8 @@ const INITIAL_HANAO_CURVES: HanaoCurveSpec[] = [
     id: 'front_far',
     label: '手前の草履・奥側',
     p0: [35.2, 54.4],
-    p1: [44.0, 47.2],
-    p2: [56.0, 44.5],
+    p1: [46.0, 46.8],
+    p2: [55.3, 42.5],
     p3: [70.0, 46.8],
     widthPct: 4.8,
     scale: 0.9,
@@ -181,10 +179,10 @@ const INITIAL_HANAO_CURVES: HanaoCurveSpec[] = [
   {
     id: 'front_near',
     label: '手前の草履・手前側',
-    p0: [37.0, 58.2],
-    p1: [48.5, 53.6],
-    p2: [69.5, 54.2],
-    p3: [85.8, 59.6],
+    p0: [37.0, 59.2],
+    p1: [50.3, 55.3],
+    p2: [60.6, 54.6],
+    p3: [85.8, 60.6],
     widthPct: 9.0,
     scale: 1.0,
     segments: 32,
@@ -224,10 +222,9 @@ const POINT_KEYS: Array<{ key: HanaoPointKey; label: string }> = [
 
 const HANDLE_EDIT_VIEW_SCALE = 0.88;
 
-// オフホワイトの明るさプリセット（実物サンプル合わせ用）
 const OFF_WHITE_TONE_CANDIDATES: Array<{ label: string; hex: string }> = [
   { label: '明るめ', hex: '#ece9df' },
-  { label: '標準（推奨）', hex: '#e2ded3' },
+  { label: '標準（確定）', hex: '#e2ded3' },
   { label: '落ち着き', hex: '#d8d3c6' },
   { label: 'やや深め', hex: '#cecabd' },
 ];
@@ -428,7 +425,6 @@ function findAllowedPartColor(
   return allowed.find((c) => c.hex.toLowerCase() === hex.toLowerCase());
 }
 
-// 暖色オフホワイトの色味バランスを保ったまま明度（185〜246）から HEX を計算
 function offWhiteLevelToHex(level: number): string {
   const lv = Math.max(185, Math.min(246, Math.round(level)));
   const r = lv;
@@ -1401,7 +1397,6 @@ function HanaoWarpedCanvas({
   return <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" />;
 }
 
-// 鼻緒メッシュ操作オーバーレイ（P0〜P3の個別ドラッグ ＋ リボン本体のドラッグ平行移動に対応）
 function HanaoMeshOverlay({
   curves,
   activeCurveId,
@@ -1550,7 +1545,6 @@ function HanaoMeshOverlay({
           );
         })}
 
-        {/* アクティブカーブのリボン本体（ドラッグで平行移動） */}
         <path
           d={buildCurveRibbonPath(activeCurve)}
           fill={draggingKey === 'ribbon' ? 'rgba(10,10,10,0.18)' : 'rgba(10,10,10,0.09)'}
@@ -1570,7 +1564,6 @@ function HanaoMeshOverlay({
         <line x1={activeCurve.p0[0]} y1={activeCurve.p0[1]} x2={activeCurve.p1[0]} y2={activeCurve.p1[1]} stroke="#525252" strokeWidth="0.24" className="pointer-events-none" />
         <line x1={activeCurve.p3[0]} y1={activeCurve.p3[1]} x2={activeCurve.p2[0]} y2={activeCurve.p2[1]} stroke="#525252" strokeWidth="0.24" className="pointer-events-none" />
 
-        {/* P0〜P3 制御点ハンドル */}
         {POINT_KEYS.map((item) => {
           const pt = getCurvePoint(activeCurve, item.key);
           const isEnd = item.key === 'p0' || item.key === 'p3';
@@ -1832,7 +1825,6 @@ function ZoriPreviewStage({
           onError={onImageError}
         />
 
-        {/* 鼻緒メッシュオーバーレイ（無地の下絵状態でも常に表示して位置合わせ可能） */}
         {showMeshOverlay && (
           <HanaoMeshOverlay
             curves={hanaoCurves}
@@ -1846,7 +1838,6 @@ function ZoriPreviewStage({
         )}
       </div>
 
-      {/* 全体位置調整時のガイド枠＆直接ドラッグ移動レイヤー */}
       {showFrameGuide && (
         <div
           onPointerDown={handlePanDown}
@@ -1937,9 +1928,9 @@ function ZoriFullAdjustPanel({
     <div className="bg-white border-2 border-neutral-950 p-3.5 text-left space-y-3">
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
         <div>
-          <h4 className="text-[11.5px] font-semibold text-neutral-950">草履 メッシュ・位置調整モード</h4>
+          <h4 className="text-[11.5px] font-semibold text-neutral-950">DEBUG: 草履 メッシュ・位置調整（?debug=1 専用）</h4>
           <p className="text-[10px] text-neutral-500">
-            鼻緒のリボン本体をドラッグすると丸ごと移動、P0〜P3で角を調整できます（自動保存）。
+            鼻緒のリボン本体をドラッグすると丸ごと移動、P0〜P3で角を調整できます。
           </p>
         </div>
         <button
@@ -1951,7 +1942,6 @@ function ZoriFullAdjustPanel({
         </button>
       </div>
 
-      {/* サブタブ：① 鼻緒メッシュ調整 ／ ② 全体位置・オフホワイト色味 */}
       <div className="grid grid-cols-2 gap-1 bg-neutral-100 p-0.5 border border-neutral-200">
         <button
           type="button"
@@ -2078,7 +2068,6 @@ function ZoriFullAdjustPanel({
             ))}
           </div>
 
-          {/* 平行移動ボタン（0.4%刻み微調整） */}
           <div className="grid grid-cols-2 gap-2 bg-neutral-50 border border-neutral-200 p-2">
             <div className="flex items-center justify-between gap-1">
               <span className="text-[9.5px] text-neutral-700 font-medium truncate">この1本移動</span>
@@ -2180,7 +2169,6 @@ function ZoriFullAdjustPanel({
             </div>
           </div>
 
-          {/* カーブを動かさずに柄の位相だけスライド */}
           <div className="grid grid-cols-2 gap-3 pt-1 border-t border-neutral-200">
             <div>
               <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1">
@@ -2216,7 +2204,6 @@ function ZoriFullAdjustPanel({
         </div>
       ) : (
         <div className="space-y-3.5">
-          {/* 裏地・ツボのオフホワイト明るさ微調整 */}
           <div className="space-y-2 bg-neutral-50 border border-neutral-200 p-3">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-medium text-neutral-900">裏地・ツボ「オフホワイト」明るさ調整</span>
@@ -2257,7 +2244,6 @@ function ZoriFullAdjustPanel({
             </div>
           </div>
 
-          {/* 画像全体のサイズ・位置 */}
           <div className="space-y-2.5 bg-neutral-50 border border-neutral-200 p-3">
             <p className="text-[10.5px] text-neutral-600 leading-relaxed">
               プレビュー画像を直接ドラッグするか下のスライダーで、草履が切れない最大の大きさ・中心位置へ合わせてください。
@@ -2385,7 +2371,7 @@ function ZoriFullAdjustPanel({
           onClick={onResetAll}
           className="px-3 py-2 border border-neutral-300 bg-white text-[10.5px] hover:border-neutral-950"
         >
-          初期値に戻す
+          確定値に戻す
         </button>
       </div>
     </div>
@@ -2844,7 +2830,6 @@ export default function ZoriPage() {
     setFailedSrcs((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
   }, []);
 
-  // オフホワイトの基準トーンを変えた時に、固定中の裏地・ツボ色も連動して更新
   const handleChangeOffWhiteHex = useCallback((nextHex: string) => {
     if (!isHexColor(nextHex)) return;
     setOffWhiteHex(nextHex);
@@ -2867,52 +2852,50 @@ export default function ZoriPage() {
     };
   }, [markImageFailed]);
 
-  // 初回マウント：調整ドラフト・URLパラメータ・共有柄・最近使った色の復元
+  // 初回マウント：URLパラメータ・共有柄・最近使った色の復元（調整ドラフトは ?debug=1 の時のみ読込）
   useEffect(() => {
     setSerialNumber(createSerialId());
     setRecentColors(loadRecentColors());
     if (typeof window !== 'undefined') {
-      let currentOffWhite = INITIAL_OFF_WHITE_HEX;
-      try {
-        const rawV2 = window.localStorage.getItem(ADJUST_DRAFT_STORAGE_KEY);
-        const rawV1 = rawV2 ? null : window.localStorage.getItem(LEGACY_DRAFT_STORAGE_KEY);
-        const rawDraft = rawV2 || rawV1;
-        if (rawDraft) {
-          const parsed = JSON.parse(rawDraft) as {
-            offWhiteHex?: string;
-            stageView?: ZoriStageView;
-            curves?: HanaoCurveSpec[];
-            hanaoRotate90?: boolean;
-          };
-          if (rawV2 && isHexColor(parsed.offWhiteHex)) {
-            currentOffWhite = parsed.offWhiteHex;
-            setOffWhiteHex(currentOffWhite);
-            setUraColor(currentOffWhite);
-            setTsuboColor(currentOffWhite);
-          }
-          if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
-            setStageView({
-              zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
-              offsetX: Math.max(-35, Math.min(35, parsed.stageView.offsetX ?? 0)),
-              offsetY: Math.max(-35, Math.min(35, parsed.stageView.offsetY ?? 0)),
-            });
-          }
-          if (Array.isArray(parsed.curves) && parsed.curves.length === INITIAL_HANAO_CURVES.length) {
-            setCurves(cloneCurves(parsed.curves));
-          }
-          if (typeof parsed.hanaoRotate90 === 'boolean') {
-            setHanaoRotate90(parsed.hanaoRotate90);
-          }
-        }
-      } catch {}
-      setDraftHydrated(true);
-
       const params = new URLSearchParams(window.location.search);
       const dbg = params.get('debug') === '1' || params.get('adjust') === '1';
+
+      let currentOffWhite = INITIAL_OFF_WHITE_HEX;
       if (dbg) {
         setDebugAllowed(true);
         setShowAdjustPanel(true);
         setAdjustSubTab('mesh');
+        try {
+          const rawDraft = window.localStorage.getItem(ADJUST_DRAFT_STORAGE_KEY);
+          if (rawDraft) {
+            const parsed = JSON.parse(rawDraft) as {
+              offWhiteHex?: string;
+              stageView?: ZoriStageView;
+              curves?: HanaoCurveSpec[];
+              hanaoRotate90?: boolean;
+            };
+            if (isHexColor(parsed.offWhiteHex)) {
+              currentOffWhite = parsed.offWhiteHex;
+              setOffWhiteHex(currentOffWhite);
+              setUraColor(currentOffWhite);
+              setTsuboColor(currentOffWhite);
+            }
+            if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
+              setStageView({
+                zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
+                offsetX: Math.max(-35, Math.min(35, parsed.stageView.offsetX ?? 0)),
+                offsetY: Math.max(-35, Math.min(35, parsed.stageView.offsetY ?? 0)),
+              });
+            }
+            if (Array.isArray(parsed.curves) && parsed.curves.length === INITIAL_HANAO_CURVES.length) {
+              setCurves(cloneCurves(parsed.curves));
+            }
+            if (typeof parsed.hanaoRotate90 === 'boolean') {
+              setHanaoRotate90(parsed.hanaoRotate90);
+            }
+          }
+        } catch {}
+        setDraftHydrated(true);
       }
 
       const printFlag = params.get('print') === '1';
@@ -2957,16 +2940,16 @@ export default function ZoriPage() {
     };
   }, []);
 
-  // 調整値の一時ドラフト保存（リロードしても消えないように保護）
+  // デバッグ調整中のみドラフトを一時保存
   useEffect(() => {
-    if (!draftHydrated || typeof window === 'undefined') return;
+    if (!debugAllowed || !draftHydrated || typeof window === 'undefined') return;
     try {
       window.localStorage.setItem(
         ADJUST_DRAFT_STORAGE_KEY,
         JSON.stringify({ offWhiteHex, stageView, curves, hanaoRotate90 })
       );
     } catch {}
-  }, [draftHydrated, offWhiteHex, stageView, curves, hanaoRotate90]);
+  }, [debugAllowed, draftHydrated, offWhiteHex, stageView, curves, hanaoRotate90]);
 
   const hanaoPatternOutput = useMemo(() => buildHanaoPatternOutput(hanaoPattern), [hanaoPattern]);
 
@@ -3203,7 +3186,6 @@ export default function ZoriPage() {
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.removeItem(ADJUST_DRAFT_STORAGE_KEY);
-        window.localStorage.removeItem(LEGACY_DRAFT_STORAGE_KEY);
       } catch {}
     }
   };
@@ -3221,7 +3203,6 @@ export default function ZoriPage() {
     curveCopyTimerRef.current = window.setTimeout(() => setCopyCurveFeedback('idle'), 3000);
   };
 
-  // メッシュ調整ボタンを押したら即座に鼻緒メッシュ編集画面＋確認柄を開く
   const handleToggleAdjustOpen = () => {
     setShowAdjustPanel((prev) => {
       const next = !prev;
@@ -4221,7 +4202,7 @@ export default function ZoriPage() {
           </div>
         </div>
 
-        {/* モバイル専用：調整モード中はどのタブでも調整パネルを最優先表示 */}
+        {/* モバイル専用：選択中の1タブ分だけ表示 */}
         <div className="lg:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-3">
           {isAdjustOpen ? (
             renderAdjustPanel()
@@ -4235,186 +4216,3 @@ export default function ZoriPage() {
                   </button>
                 </div>
               )}
-
-              {mobileTab === 'preview' && (
-                <div className="space-y-4">
-                  {renderPresetsBlock(true)}
-                  <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
-                    <button
-                      type="button"
-                      onClick={() => setMobileTab('dai')}
-                      className="border border-neutral-200 bg-neutral-50/70 px-2.5 py-2 text-left"
-                    >
-                      <div className="font-mono text-[8.5px] text-neutral-400">台・サイズ</div>
-                      <div className="font-medium truncate">
-                        {selectedDai.name} / {selectedSize.label}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setColorTarget('hanaoBg');
-                        setMobileTab('color');
-                      }}
-                      className="border border-neutral-200 bg-neutral-50/70 px-2.5 py-2 text-left"
-                    >
-                      <div className="font-mono text-[8.5px] text-neutral-400">鼻緒</div>
-                      <div className="font-medium truncate">
-                        {hanaoPatternOutput.patternLabel}・{formatColorShort(hanaoPattern.bgColor)}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setColorTarget('ura');
-                        setMobileTab('color');
-                      }}
-                      className="border border-neutral-200 bg-neutral-50/70 px-2.5 py-2 text-left"
-                    >
-                      <div className="font-mono text-[8.5px] text-neutral-400">
-                        鼻緒裏{isUraSingleLocked ? '（固定）' : ''}
-                      </div>
-                      <div className="font-medium truncate text-neutral-600">
-                        {formatPartColorShort(uraColor, allowedUraColors)}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setColorTarget('tsubo');
-                        setMobileTab('color');
-                      }}
-                      className="border border-neutral-200 bg-neutral-50/70 px-2.5 py-2 text-left"
-                    >
-                      <div className="font-mono text-[8.5px] text-neutral-400">
-                        ツボ{isTsuboSingleLocked ? '（固定）' : ''}
-                      </div>
-                      <div className="font-medium truncate text-neutral-600">
-                        {formatPartColorShort(tsuboColor, allowedTsuboColors)}
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {mobileTab === 'dai' && renderDaiAndSizeBlock()}
-              {mobileTab === 'pattern' && renderHanaoPatternBlock()}
-              {mobileTab === 'color' && renderColorSection(true)}
-              {mobileTab === 'order' && renderOrderSection('m', true)}
-            </React.Fragment>
-          )}
-        </div>
-
-        {/* PC専用：右側操作パネル（調整モード中は最上段に調整パネルを表示） */}
-        <div className="hidden lg:flex lg:w-[44%] flex-col gap-3">
-          {isAdjustOpen && renderAdjustPanel()}
-          {syncNotice && (
-            <div className="border border-neutral-300 bg-white px-3.5 py-2 text-[11px] text-neutral-700 flex items-center justify-between gap-2">
-              <span>{syncNotice}</span>
-              <button type="button" onClick={() => setSyncNotice(null)} className="text-neutral-400 hover:text-neutral-950">
-                ×
-              </button>
-            </div>
-          )}
-          {renderPresetsBlock(false)}
-          <div className="bg-white border border-neutral-200 divide-y divide-neutral-200 text-left">
-            <section className="p-5">{renderDaiAndSizeBlock()}</section>
-            <section className="p-5">{renderHanaoPatternBlock()}</section>
-            <section className="p-5">{renderColorSection(false)}</section>
-            <section className="p-5 bg-neutral-50/40">{renderOrderSection('d', false)}</section>
-          </div>
-          <div className="flex justify-end gap-3 text-[10.5px] text-neutral-500 px-1">
-            <Link href="/" className="hover:text-neutral-950 underline underline-offset-2">帯 →</Link>
-            <Link href="/kimono" className="hover:text-neutral-950 underline underline-offset-2">着物 →</Link>
-            <Link href="/haneri" className="hover:text-neutral-950 underline underline-offset-2">半襟 →</Link>
-            <Link href="/obiage" className="hover:text-neutral-950 underline underline-offset-2">帯揚げ →</Link>
-          </div>
-        </div>
-      </main>
-
-      {/* モバイル専用：下部固定タブバー */}
-      <nav aria-label="草履カスタム切替" className="lg:hidden shrink-0 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
-        <div className="grid grid-cols-5 h-[52px]">
-          {mobileTabs.map((tab) => {
-            const active = mobileTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  setMobileTab(tab.id);
-                  setMobileCompactPreview(false);
-                }}
-                className={
-                  'relative flex flex-col items-center justify-center py-2 text-[11px] transition-colors ' +
-                  (active ? 'text-neutral-950 font-semibold' : 'text-neutral-500')
-                }
-              >
-                {active && <span aria-hidden="true" className="absolute inset-x-3 top-0 h-[2px] bg-neutral-950" />}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      <footer className="hidden lg:block border-t border-neutral-200 bg-white mt-auto">
-        <div className="w-full max-w-[1480px] mx-auto px-10 py-3.5 flex justify-between font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
-          <span>IRO-LAB / 色と柄の実験室</span>
-          <span>HANAO 10×50cm / 150dpi</span>
-        </div>
-      </footer>
-
-      {isZoomModalOpen && (
-        <div
-          style={{ zIndex: 99999 }}
-          className="fixed inset-0 bg-white/95 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setIsZoomModalOpen(false)}
-        >
-          <div
-            className="relative w-full max-w-[680px] bg-white border border-neutral-200 p-4 sm:p-6 flex flex-col items-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-full flex justify-between items-center mb-3 pb-2.5 border-b border-neutral-200">
-              <span className="text-xs font-medium text-neutral-950">ZOOM / {trimmedTitle}</span>
-              <button
-                type="button"
-                onClick={() => setIsZoomModalOpen(false)}
-                className="font-mono text-[11px] text-neutral-500 hover:text-neutral-950"
-              >
-                CLOSE ×
-              </button>
-            </div>
-            <div className="w-full max-w-[560px] aspect-square bg-white relative overflow-hidden">
-              <ZoriPreviewStage
-                daiSrc={selectedDai.image}
-                hanaoPattern={hanaoPattern}
-                hanaoPatternOutput={hanaoPatternOutput}
-                hanaoMaskImg={hanaoMaskImg}
-                tileMips={activeTileMips}
-                hanaoCurves={curves}
-                warpEnabled={warpEnabled}
-                hanaoRotate90={hanaoRotate90}
-                uraColor={uraColor}
-                tsuboColor={tsuboColor}
-                shadingOpacity={shadingOpacity}
-                isolateCurveId={null}
-                showMeshOverlay={false}
-                handleEditZoomOut={false}
-                showFrameGuide={false}
-                dragAllCurves={false}
-                activeCurveId={activeCurveId}
-                onSelectCurve={setActiveCurveId}
-                onUpdatePoint={handleUpdatePoint}
-                onReplaceCurves={handleReplaceCurves}
-                stageView={stageView}
-                maxRenderSize={1100}
-                onImageError={markImageFailed}
-              />
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
