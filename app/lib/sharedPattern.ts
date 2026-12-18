@@ -6,7 +6,8 @@ export type SharedPatternType =
   | 'dot'
   | 'grid'
   | 'gingham'
-  | 'checker';
+  | 'checker'
+  | 'houndstooth';
 
 export type LabItemId = 'obi' | 'kimono' | 'zori' | 'haneri' | 'obiage';
 
@@ -27,8 +28,7 @@ const STORAGE_KEY_SYNC = 'iro-lab:pattern-sync:v1';
 const STORAGE_KEY_RECENT_COLORS = 'iro-lab:recent-colors:v1';
 const EVENT_NAME = 'iro-lab:shared-pattern-change';
 
-// 全ページの差し替え完了前にビルドが止まらないよう、文字列配列側で先行して houndstooth を許可する
-const VALID_PATTERN_TYPES: readonly string[] = [
+const VALID_PATTERN_TYPES: readonly SharedPatternType[] = [
   'plain',
   'stripe',
   'dot',
@@ -71,7 +71,7 @@ function sanitizePattern(raw: unknown): SharedPatternState | null {
 
   const patternType =
     typeof obj.patternType === 'string' &&
-    VALID_PATTERN_TYPES.includes(obj.patternType)
+    (VALID_PATTERN_TYPES as readonly string[]).includes(obj.patternType)
       ? (obj.patternType as SharedPatternType)
       : null;
   if (!patternType) return null;
