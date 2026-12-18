@@ -8,6 +8,8 @@ import {
 import type { SharedPatternState } from './sharedPattern';
 
 export type PrintItemId = 'obiage' | 'haneri' | 'hanao';
+export type PrintStampPosition = 'bottom' | 'top';
+export type PrintStampTheme = 'light' | 'dark' | 'auto';
 
 export interface PrintSpec {
   id: PrintItemId;
@@ -43,6 +45,43 @@ export interface PatternTileInfo {
   tileSizeMm: number;
 }
 
+export interface PrintStampOptions {
+  /** false を渡すと刻印をスキップ（未指定時は obiage / haneri で自動刻印） */
+  enabled?: boolean;
+  /** 正式シリアル番号（例: "202701-001"）。未指定時は export 関数の serialNumber を使用 */
+  formalSerial?: string;
+  /** 作品名・配色のタイトル（例: "漆黒小千鳥の帯揚げ"） */
+  title?: string;
+  /** 製作／発送年月（例: "2027.02"）。未指定時は誤印字防止のため日付を省略 */
+  prodYearMonth?: string;
+  /** 上段ブランド表記（初期値: "IRO-LAB / GOFUKUYASAN"） */
+  brandLabel?: string;
+  /** 下段産地表記（初期値: "NIIGATA, JAPAN"） */
+  originLabel?: string;
+  /** 配置端（初期値: "bottom"＝下端側 / 帯揚げトリコロールでは端B側） */
+  position?: PrintStampPosition;
+  /** 配色テーマ（初期値: "light"＝生成白地＋墨二重枠 / "dark"＝墨地＋生成白枠 / "auto"＝端の色で自動反転） */
+  theme?: PrintStampTheme;
+  /** プレート横幅 cm（初期値: 13.0） */
+  widthCm?: number;
+  /** プレート縦幅 cm（初期値: 3.6） */
+  heightCm?: number;
+  /** 短辺（端）からの安全余白 cm（初期値: 3.0） */
+  marginEndCm?: number;
+}
+
+interface ResolvedStampConfig {
+  brandLine: string;
+  mainLine: string;
+  metaLine: string;
+  position: PrintStampPosition;
+  bgColor: string;
+  fgColor: string;
+  widthMm: number;
+  heightMm: number;
+  marginEndMm: number;
+}
+
 export const CM_PER_INCH = 2.54;
 export const MM_PER_INCH = 25.4;
 
@@ -53,6 +92,20 @@ export const OBIAGE_TRICOLOR_CM = {
   center: 100,
   sideB: 40,
 } as const;
+
+export const DEFAULT_STAMP_BRAND_LABEL = 'IRO-LAB / GOFUKUYASAN';
+export const DEFAULT_STAMP_ORIGIN_LABEL = 'NIIGATA, JAPAN';
+export const DEFAULT_STAMP_WIDTH_CM = 13.0;
+export const DEFAULT_STAMP_HEIGHT_CM = 3.6;
+export const DEFAULT_STAMP_MARGIN_END_CM = 3.0;
+
+// 完全な白・黒より生地に馴染む落款プレート配色
+const STAMP_PAPER_HEX = '#faf9f5';
+const STAMP_INK_HEX = '#17161a';
+const STAMP_LATIN_FONT =
+  '"Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+const STAMP_JP_FONT =
+  '"Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", "Meiryo", "Helvetica Neue", Arial, sans-serif';
 
 export const PRINT_SPECS: Record<PrintItemId, PrintSpec> = {
   obiage: {
@@ -113,6 +166,14 @@ export function getPrintDimensions(
     dpi,
     megapixels: Math.round((widthPx * heightPx) / 10000) / 100,
   };
+}
+
+/** 正式シリアル番号を組み立てる（例: formatFormalSerial("2027-01", 1) -> "202701-001"） */
+export function formatFormalSerial(yearMonth: string, sequence: number): string {
+  const ymDigits = yearMonth.replace(/\D+/g, '').slice(0, 6);
+  const seqNum = Math.max(1, Math.floor(sequence));
+  const seqPad = String(seqNum).padStart(3, '0');
+  return ymDigits ? ymDigits + '-' + seqPad : seqPad;
 }
 
 export function generateHoundstoothSvg(params: {
@@ -221,6 +282,487 @@ function sanitizeFilenamePart(value: string): string {
     .replace(/[\\/:*?"<>|\s]+/g, '_')
     .replace(/^_+|_+$/g, '');
   return cleaned || 'IRO-LAB';
+}
+
+function escapeXml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getRgbLuminance(hex: string): number {
+  const clean = hex.replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return 240;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+function clampValue(value: number | undefined, min: number, max: number, fallback: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, value));
+}
+
+function isStampTargetItem(itemId: PrintItemId): itemId is 'obiage' | 'haneri' {
+  // 鼻緒（hanao）は裁断して芯材に巻き込むため刻印対象外
+  return itemId === 'obiage' || itemId === 'haneri';
+}
+
+function resolveStampConfig(
+  itemId: PrintItemId,
+  serialNumber: string,
+  targetBandBgColor: string,
+  options?: PrintStampOptions
+): ResolvedStampConfig | null {
+  if (!isStampTargetItem(itemId)) return null;
+  if (options?.enabled === false) return null;
+
+  const rawSerial = (options?.formalSerial ?? serialNumber ?? '').trim();
+  const cleanedSerial = rawSerial.replace(/^no\.?\s*/i, '').trim() || 'IRO-LAB';
+  const title = (options?.title ?? '').trim().replace(/\s+/g, ' ');
+  const brandLine =
+    (options?.brandLabel ?? DEFAULT_STAMP_BRAND_LABEL).trim() ||
+    DEFAULT_STAMP_BRAND_LABEL;
+  const originLabel = (options?.originLabel ?? DEFAULT_STAMP_ORIGIN_LABEL).trim();
+  const prodYearMonth = (options?.prodYearMonth ?? '').trim();
+
+  const mainLine = title
+    ? 'No. ' + cleanedSerial + '  ·  ' + title
+    : 'No. ' + cleanedSerial;
+  const metaLine = [prodYearMonth, originLabel].filter(Boolean).join('   ');
+
+  const position: PrintStampPosition =
+    options?.position === 'top' ? 'top' : 'bottom';
+  const theme: PrintStampTheme =
+    options?.theme === 'dark' || options?.theme === 'auto'
+      ? options.theme
+      : 'light';
+
+  const useDarkPlate =
+    theme === 'dark' ||
+    (theme === 'auto' && getRgbLuminance(targetBandBgColor) >= 145);
+
+  const widthCm = clampValue(options?.widthCm, 8.0, 23.0, DEFAULT_STAMP_WIDTH_CM);
+  const heightCm = clampValue(options?.heightCm, 2.4, 6.0, DEFAULT_STAMP_HEIGHT_CM);
+  const marginEndCm = clampValue(
+    options?.marginEndCm,
+    1.5,
+    15.0,
+    DEFAULT_STAMP_MARGIN_END_CM
+  );
+
+  return {
+    brandLine,
+    mainLine,
+    metaLine,
+    position,
+    bgColor: useDarkPlate ? STAMP_INK_HEX : STAMP_PAPER_HEX,
+    fgColor: useDarkPlate ? STAMP_PAPER_HEX : STAMP_INK_HEX,
+    widthMm: widthCm * 10,
+    heightMm: heightCm * 10,
+    marginEndMm: marginEndCm * 10,
+  };
+}
+
+function drawTrackedCenteredText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  centerY: number,
+  maxWidthPx: number,
+  baseFontPx: number,
+  minFontPx: number,
+  trackingPx: number,
+  fontFamily: string
+): void {
+  const chars = Array.from(text);
+  if (chars.length === 0) return;
+
+  let fontPx = baseFontPx;
+  ctx.font = '700 ' + String(fontPx) + 'px ' + fontFamily;
+
+  const measureChars = (): number[] => chars.map((ch) => ctx.measureText(ch).width);
+  let widths = measureChars();
+  let sumW = widths.reduce((acc, w) => acc + w, 0);
+  let activeTracking = trackingPx;
+  let totalW = sumW + activeTracking * Math.max(0, chars.length - 1);
+
+  if (totalW > maxWidthPx) {
+    activeTracking = 0;
+    totalW = sumW;
+  }
+
+  if (totalW > maxWidthPx && sumW > 0) {
+    fontPx = Math.max(minFontPx, Math.floor((baseFontPx * maxWidthPx) / sumW));
+    ctx.font = '700 ' + String(fontPx) + 'px ' + fontFamily;
+    widths = measureChars();
+    sumW = widths.reduce((acc, w) => acc + w, 0);
+    totalW = sumW;
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  let cursorX = centerX - totalW / 2;
+  for (let i = 0; i < chars.length; i += 1) {
+    ctx.fillText(chars[i], cursorX, centerY);
+    cursorX += widths[i] + activeTracking;
+  }
+}
+
+function drawFittedCenteredText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  centerY: number,
+  maxWidthPx: number,
+  baseFontPx: number,
+  minFontPx: number,
+  fontFamily: string
+): void {
+  if (!text) return;
+  let fontPx = baseFontPx;
+  ctx.font = '700 ' + String(fontPx) + 'px ' + fontFamily;
+  const measured = ctx.measureText(text).width;
+  if (measured > maxWidthPx && measured > 0) {
+    fontPx = Math.max(minFontPx, Math.floor((baseFontPx * maxWidthPx) / measured));
+    ctx.font = '700 ' + String(fontPx) + 'px ' + fontFamily;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, centerX, centerY, maxWidthPx);
+}
+
+function renderStampPlateOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  plateX: number,
+  plateY: number,
+  plateW: number,
+  plateH: number,
+  pxPerMm: number,
+  config: ResolvedStampConfig
+): void {
+  const outerStroke = Math.max(2, Math.round(0.55 * pxPerMm));
+  const frameGap = Math.max(3, Math.round(1.0 * pxPerMm));
+  const innerStroke = Math.max(1, Math.round(0.28 * pxPerMm));
+  const innerInset = outerStroke + frameGap;
+  const padX = innerInset + innerStroke + Math.round(4.0 * pxPerMm);
+  const maxTextW = Math.max(40, plateW - padX * 2);
+  const centerX = plateX + plateW / 2;
+  const scaleY = config.heightMm / (DEFAULT_STAMP_HEIGHT_CM * 10);
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+
+  // 背景ベタ塗り（千鳥格子や水玉など柄の上でも文字を読みやすく保つ）
+  ctx.fillStyle = config.bgColor;
+  ctx.fillRect(plateX, plateY, plateW, plateH);
+
+  // 外枠（やや太め・strokeRect のはみ出し防止のため線幅半分を内側へ補正）
+  ctx.strokeStyle = config.fgColor;
+  ctx.lineWidth = outerStroke;
+  ctx.strokeRect(
+    plateX + outerStroke / 2,
+    plateY + outerStroke / 2,
+    plateW - outerStroke,
+    plateH - outerStroke
+  );
+
+  // 内枠（細めの二重線）
+  ctx.lineWidth = innerStroke;
+  ctx.strokeRect(
+    plateX + innerInset + innerStroke / 2,
+    plateY + innerInset + innerStroke / 2,
+    plateW - (innerInset + innerStroke / 2) * 2,
+    plateH - (innerInset + innerStroke / 2) * 2
+  );
+
+  ctx.fillStyle = config.fgColor;
+
+  const line1Px = Math.max(12, Math.round(3.3 * pxPerMm * scaleY));
+  const line2Px = Math.max(16, Math.round(4.8 * pxPerMm * scaleY));
+  const line3Px = Math.max(12, Math.round(3.3 * pxPerMm * scaleY));
+  const minSmallPx = Math.max(10, Math.round(2.4 * pxPerMm * scaleY));
+  const minMainPx = Math.max(12, Math.round(3.0 * pxPerMm * scaleY));
+  const trackingPx = Math.max(0.5, 0.45 * pxPerMm * scaleY);
+
+  if (config.metaLine) {
+    drawTrackedCenteredText(
+      ctx,
+      config.brandLine,
+      centerX,
+      plateY + plateH * 0.245,
+      maxTextW,
+      line1Px,
+      minSmallPx,
+      trackingPx,
+      STAMP_LATIN_FONT
+    );
+    drawFittedCenteredText(
+      ctx,
+      config.mainLine,
+      centerX,
+      plateY + plateH * 0.5,
+      maxTextW,
+      line2Px,
+      minMainPx,
+      STAMP_JP_FONT
+    );
+    drawTrackedCenteredText(
+      ctx,
+      config.metaLine,
+      centerX,
+      plateY + plateH * 0.755,
+      maxTextW,
+      line3Px,
+      minSmallPx,
+      trackingPx * 0.8,
+      STAMP_LATIN_FONT
+    );
+  } else {
+    drawTrackedCenteredText(
+      ctx,
+      config.brandLine,
+      centerX,
+      plateY + plateH * 0.35,
+      maxTextW,
+      line1Px,
+      minSmallPx,
+      trackingPx,
+      STAMP_LATIN_FONT
+    );
+    drawFittedCenteredText(
+      ctx,
+      config.mainLine,
+      centerX,
+      plateY + plateH * 0.66,
+      maxTextW,
+      line2Px,
+      minMainPx,
+      STAMP_JP_FONT
+    );
+  }
+
+  ctx.restore();
+}
+
+function drawPrintStampOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  dims: PrintDimensions,
+  config: ResolvedStampConfig
+): void {
+  const pxPerMm = dims.dpi / MM_PER_INCH;
+  const plateW = Math.round(config.widthMm * pxPerMm);
+  const plateH = Math.round(config.heightMm * pxPerMm);
+  const marginEndPx = Math.round(config.marginEndMm * pxPerMm);
+  const plateX = Math.round((dims.widthPx - plateW) / 2);
+  const plateY =
+    config.position === 'top'
+      ? marginEndPx
+      : dims.heightPx - marginEndPx - plateH;
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  renderStampPlateOnCanvas(ctx, plateX, plateY, plateW, plateH, pxPerMm, config);
+  ctx.restore();
+}
+
+/** UI上のプレビュー確認用：落款プレート単体のPNG Data URLを生成（ブラウザ環境のみ） */
+export function renderPrintStampPreviewDataUrl(params: {
+  itemId: 'obiage' | 'haneri';
+  serialNumber: string;
+  targetBandBgColor?: string;
+  stamp?: PrintStampOptions;
+  previewDpi?: number;
+}): string | null {
+  if (typeof document === 'undefined') return null;
+  const config = resolveStampConfig(
+    params.itemId,
+    params.serialNumber,
+    params.targetBandBgColor ?? OBIAGE_DEFAULT_END_HEX,
+    params.stamp
+  );
+  if (!config) return null;
+
+  const dpi = Math.max(72, Math.min(300, Math.round(params.previewDpi ?? 150)));
+  const pxPerMm = dpi / MM_PER_INCH;
+  const plateW = Math.round(config.widthMm * pxPerMm);
+  const plateH = Math.round(config.heightMm * pxPerMm);
+  const canvas = document.createElement('canvas');
+  canvas.width = plateW;
+  canvas.height = plateH;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    renderStampPlateOnCanvas(ctx, 0, 0, plateW, plateH, pxPerMm, config);
+    return canvas.toDataURL('image/png');
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+function estimateSvgTextWidthMm(text: string, fontSizeMm: number, letterSpacingMm: number): number {
+  let width = 0;
+  const chars = Array.from(text);
+  for (let i = 0; i < chars.length; i += 1) {
+    const code = chars[i].charCodeAt(0);
+    // 全角文字はおよそ 1.0em、半角英数・記号はおよそ 0.62em で見積もり
+    width += code > 0x7f ? fontSizeMm : fontSizeMm * 0.62;
+  }
+  return width + letterSpacingMm * Math.max(0, chars.length - 1);
+}
+
+function buildPrintStampSvg(
+  widthMm: number,
+  heightMm: number,
+  config: ResolvedStampConfig
+): string {
+  const plateX = (widthMm - config.widthMm) / 2;
+  const plateY =
+    config.position === 'top'
+      ? config.marginEndMm
+      : heightMm - config.marginEndMm - config.heightMm;
+
+  const outerStroke = 0.55;
+  const frameGap = 1.0;
+  const innerStroke = 0.28;
+  const innerInset = outerStroke + frameGap;
+  const maxTextW = Math.max(10, config.widthMm - (innerInset + innerStroke + 4.0) * 2);
+  const cx = plateX + config.widthMm / 2;
+  const scaleY = config.heightMm / (DEFAULT_STAMP_HEIGHT_CM * 10);
+
+  const f1 = 3.3 * scaleY;
+  const f2 = 4.8 * scaleY;
+  const f3 = 3.3 * scaleY;
+  const ls1 = 0.45 * scaleY;
+  const ls3 = 0.36 * scaleY;
+
+  const makeTextNode = (
+    text: string,
+    y: number,
+    fontSize: number,
+    fontFamily: string,
+    letterSpacing: number
+  ): string => {
+    const safeXml = escapeXml(text).replace(/ /g, '&#160;');
+    const estW = estimateSvgTextWidthMm(text, fontSize, letterSpacing);
+    const fitAttr =
+      estW > maxTextW
+        ? ' textLength="' + fmtNum(maxTextW) + '" lengthAdjust="spacingAndGlyphs"'
+        : '';
+    const lsAttr =
+      letterSpacing > 0 && estW <= maxTextW
+        ? ' letter-spacing="' + fmtNum(letterSpacing) + '"'
+        : '';
+    return (
+      '<text x="' +
+      fmtNum(cx) +
+      '" y="' +
+      fmtNum(y) +
+      '" dy="0.35em" text-anchor="middle" font-family="' +
+      escapeXml(fontFamily) +
+      '" font-size="' +
+      fmtNum(fontSize) +
+      '" font-weight="700" fill="' +
+      config.fgColor +
+      '"' +
+      lsAttr +
+      fitAttr +
+      '>' +
+      safeXml +
+      '</text>'
+    );
+  };
+
+  const texts = config.metaLine
+    ? [
+        makeTextNode(
+          config.brandLine,
+          plateY + config.heightMm * 0.245,
+          f1,
+          STAMP_LATIN_FONT,
+          ls1
+        ),
+        makeTextNode(
+          config.mainLine,
+          plateY + config.heightMm * 0.5,
+          f2,
+          STAMP_JP_FONT,
+          0
+        ),
+        makeTextNode(
+          config.metaLine,
+          plateY + config.heightMm * 0.755,
+          f3,
+          STAMP_LATIN_FONT,
+          ls3
+        ),
+      ]
+    : [
+        makeTextNode(
+          config.brandLine,
+          plateY + config.heightMm * 0.35,
+          f1,
+          STAMP_LATIN_FONT,
+          ls1
+        ),
+        makeTextNode(
+          config.mainLine,
+          plateY + config.heightMm * 0.66,
+          f2,
+          STAMP_JP_FONT,
+          0
+        ),
+      ];
+
+  return (
+    '<!-- 落款プレート（工場プリント本番はフォント差の起きない150dpi原寸PNG出力を推奨） -->\n' +
+    '<g id="iro-lab-serial-stamp">\n' +
+    '  <rect x="' +
+    fmtNum(plateX) +
+    '" y="' +
+    fmtNum(plateY) +
+    '" width="' +
+    fmtNum(config.widthMm) +
+    '" height="' +
+    fmtNum(config.heightMm) +
+    '" fill="' +
+    config.bgColor +
+    '"/>\n' +
+    '  <rect x="' +
+    fmtNum(plateX + outerStroke / 2) +
+    '" y="' +
+    fmtNum(plateY + outerStroke / 2) +
+    '" width="' +
+    fmtNum(config.widthMm - outerStroke) +
+    '" height="' +
+    fmtNum(config.heightMm - outerStroke) +
+    '" fill="none" stroke="' +
+    config.fgColor +
+    '" stroke-width="' +
+    fmtNum(outerStroke) +
+    '"/>\n' +
+    '  <rect x="' +
+    fmtNum(plateX + innerInset + innerStroke / 2) +
+    '" y="' +
+    fmtNum(plateY + innerInset + innerStroke / 2) +
+    '" width="' +
+    fmtNum(config.widthMm - (innerInset + innerStroke / 2) * 2) +
+    '" height="' +
+    fmtNum(config.heightMm - (innerInset + innerStroke / 2) * 2) +
+    '" fill="none" stroke="' +
+    config.fgColor +
+    '" stroke-width="' +
+    fmtNum(innerStroke) +
+    '"/>\n  ' +
+    texts.join('\n  ') +
+    '\n</g>'
+  );
 }
 
 function loadSvgTileImage(dataUrl: string): Promise<HTMLImageElement> {
@@ -468,7 +1010,8 @@ function parseSvgTile(svgString: string, idPrefix: string): ParsedSvgTile {
 function buildPrintBandsSvg(
   widthMm: number,
   heightMm: number,
-  bands: Array<{ yMm: number; heightMm: number; pattern: SharedPatternState }>
+  bands: Array<{ yMm: number; heightMm: number; pattern: SharedPatternState }>,
+  stampConfig?: ResolvedStampConfig | null
 ): string {
   const defs: string[] = [];
   const bodies: string[] = [];
@@ -568,6 +1111,10 @@ function buildPrintBandsSvg(
     }
   }
 
+  const stampBlock = stampConfig
+    ? '\n' + buildPrintStampSvg(widthMm, heightMm, stampConfig)
+    : '';
+
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<svg xmlns="http://www.w3.org/2000/svg" width="' +
@@ -583,6 +1130,7 @@ function buildPrintBandsSvg(
     defs.join('') +
     '</defs>\n' +
     bodies.join('\n') +
+    stampBlock +
     '\n</svg>'
   );
 }
@@ -591,8 +1139,9 @@ async function renderAndDownloadPrintPng(params: {
   dims: PrintDimensions;
   bands: Array<{ yPx: number; heightPx: number; pattern: SharedPatternState }>;
   filename: string;
+  stampConfig?: ResolvedStampConfig | null;
 }): Promise<void> {
-  const { dims, bands, filename } = params;
+  const { dims, bands, filename, stampConfig } = params;
   if (typeof document === 'undefined') {
     throw new Error('ブラウザ環境で実行してください。');
   }
@@ -618,6 +1167,10 @@ async function renderAndDownloadPrintPng(params: {
         band.pattern,
         dims.dpi
       );
+    }
+
+    if (stampConfig) {
+      drawPrintStampOnCanvas(ctx, dims, stampConfig);
     }
 
     const rawBlob = await new Promise<Blob | null>((resolve) => {
@@ -647,10 +1200,18 @@ export async function exportSinglePrintPng(params: {
   pattern: SharedPatternState;
   serialNumber: string;
   dpi?: number;
+  stamp?: PrintStampOptions;
 }): Promise<PrintDimensions> {
   const dims = getPrintDimensions(params.itemId, params.dpi);
+  const stampConfig = resolveStampConfig(
+    params.itemId,
+    params.serialNumber,
+    params.pattern.bgColor,
+    params.stamp
+  );
+  const fileSerial = params.stamp?.formalSerial?.trim() || params.serialNumber;
   const name =
-    sanitizeFilenamePart(params.serialNumber) +
+    sanitizeFilenamePart(fileSerial) +
     '_' +
     params.itemId +
     '_print_' +
@@ -665,6 +1226,7 @@ export async function exportSinglePrintPng(params: {
     dims,
     bands: [{ yPx: 0, heightPx: dims.heightPx, pattern: params.pattern }],
     filename: name,
+    stampConfig,
   });
   return dims;
 }
@@ -673,13 +1235,24 @@ export function exportSinglePrintSvg(params: {
   itemId: PrintItemId;
   pattern: SharedPatternState;
   serialNumber: string;
+  stamp?: PrintStampOptions;
 }): PrintDimensions {
   const dims = getPrintDimensions(params.itemId);
-  const svg = buildPrintBandsSvg(dims.widthMm, dims.heightMm, [
-    { yMm: 0, heightMm: dims.heightMm, pattern: params.pattern },
-  ]);
+  const stampConfig = resolveStampConfig(
+    params.itemId,
+    params.serialNumber,
+    params.pattern.bgColor,
+    params.stamp
+  );
+  const svg = buildPrintBandsSvg(
+    dims.widthMm,
+    dims.heightMm,
+    [{ yMm: 0, heightMm: dims.heightMm, pattern: params.pattern }],
+    stampConfig
+  );
+  const fileSerial = params.stamp?.formalSerial?.trim() || params.serialNumber;
   const name =
-    sanitizeFilenamePart(params.serialNumber) +
+    sanitizeFilenamePart(fileSerial) +
     '_' +
     params.itemId +
     '_print_' +
@@ -698,6 +1271,7 @@ export async function exportObiagePrintPng(params: {
   input: ObiageTricolorPrintInput;
   serialNumber: string;
   dpi?: number;
+  stamp?: PrintStampOptions;
 }): Promise<PrintDimensions> {
   const dims = getPrintDimensions('obiage', params.dpi);
   const { input } = params;
@@ -708,37 +1282,38 @@ export async function exportObiagePrintPng(params: {
     pattern: SharedPatternState;
   }> = [];
 
+  let targetBandBg = OBIAGE_DEFAULT_END_HEX;
+  const position: PrintStampPosition =
+    params.stamp?.position === 'top' ? 'top' : 'bottom';
+
   if (input.mode === 'single') {
-    bands.push({
-      yPx: 0,
-      heightPx: dims.heightPx,
-      pattern: input.single ?? input.center ?? createPlainSharedPattern(),
-    });
+    const pat = input.single ?? input.center ?? createPlainSharedPattern();
+    targetBandBg = pat.bgColor;
+    bands.push({ yPx: 0, heightPx: dims.heightPx, pattern: pat });
   } else {
     const y1 = Math.round((OBIAGE_TRICOLOR_CM.sideA * dims.dpi) / CM_PER_INCH);
     const y2 = Math.round(
       ((OBIAGE_TRICOLOR_CM.sideA + OBIAGE_TRICOLOR_CM.center) * dims.dpi) /
         CM_PER_INCH
     );
-    bands.push({
-      yPx: 0,
-      heightPx: y1,
-      pattern: input.sideA ?? createPlainSharedPattern(),
-    });
-    bands.push({
-      yPx: y1,
-      heightPx: y2 - y1,
-      pattern: input.center ?? createPlainSharedPattern(),
-    });
-    bands.push({
-      yPx: y2,
-      heightPx: dims.heightPx - y2,
-      pattern: input.sideB ?? createPlainSharedPattern(),
-    });
+    const sideA = input.sideA ?? createPlainSharedPattern();
+    const center = input.center ?? createPlainSharedPattern();
+    const sideB = input.sideB ?? createPlainSharedPattern();
+    targetBandBg = position === 'top' ? sideA.bgColor : sideB.bgColor;
+    bands.push({ yPx: 0, heightPx: y1, pattern: sideA });
+    bands.push({ yPx: y1, heightPx: y2 - y1, pattern: center });
+    bands.push({ yPx: y2, heightPx: dims.heightPx - y2, pattern: sideB });
   }
 
+  const stampConfig = resolveStampConfig(
+    'obiage',
+    params.serialNumber,
+    targetBandBg,
+    params.stamp
+  );
+  const fileSerial = params.stamp?.formalSerial?.trim() || params.serialNumber;
   const name =
-    sanitizeFilenamePart(params.serialNumber) +
+    sanitizeFilenamePart(fileSerial) +
     '_obiage_' +
     input.mode +
     '_print_' +
@@ -749,13 +1324,14 @@ export async function exportObiagePrintPng(params: {
     String(dims.dpi) +
     'dpi.png';
 
-  await renderAndDownloadPrintPng({ dims, bands, filename: name });
+  await renderAndDownloadPrintPng({ dims, bands, filename: name, stampConfig });
   return dims;
 }
 
 export function exportObiagePrintSvg(params: {
   input: ObiageTricolorPrintInput;
   serialNumber: string;
+  stamp?: PrintStampOptions;
 }): PrintDimensions {
   const dims = getPrintDimensions('obiage');
   const { input } = params;
@@ -766,36 +1342,37 @@ export function exportObiagePrintSvg(params: {
     pattern: SharedPatternState;
   }> = [];
 
+  let targetBandBg = OBIAGE_DEFAULT_END_HEX;
+  const position: PrintStampPosition =
+    params.stamp?.position === 'top' ? 'top' : 'bottom';
+
   if (input.mode === 'single') {
-    bands.push({
-      yMm: 0,
-      heightMm: dims.heightMm,
-      pattern: input.single ?? input.center ?? createPlainSharedPattern(),
-    });
+    const pat = input.single ?? input.center ?? createPlainSharedPattern();
+    targetBandBg = pat.bgColor;
+    bands.push({ yMm: 0, heightMm: dims.heightMm, pattern: pat });
   } else {
     const aMm = OBIAGE_TRICOLOR_CM.sideA * 10;
     const cMm = OBIAGE_TRICOLOR_CM.center * 10;
     const bMm = OBIAGE_TRICOLOR_CM.sideB * 10;
-    bands.push({
-      yMm: 0,
-      heightMm: aMm,
-      pattern: input.sideA ?? createPlainSharedPattern(),
-    });
-    bands.push({
-      yMm: aMm,
-      heightMm: cMm,
-      pattern: input.center ?? createPlainSharedPattern(),
-    });
-    bands.push({
-      yMm: aMm + cMm,
-      heightMm: bMm,
-      pattern: input.sideB ?? createPlainSharedPattern(),
-    });
+    const sideA = input.sideA ?? createPlainSharedPattern();
+    const center = input.center ?? createPlainSharedPattern();
+    const sideB = input.sideB ?? createPlainSharedPattern();
+    targetBandBg = position === 'top' ? sideA.bgColor : sideB.bgColor;
+    bands.push({ yMm: 0, heightMm: aMm, pattern: sideA });
+    bands.push({ yMm: aMm, heightMm: cMm, pattern: center });
+    bands.push({ yMm: aMm + cMm, heightMm: bMm, pattern: sideB });
   }
 
-  const svg = buildPrintBandsSvg(dims.widthMm, dims.heightMm, bands);
+  const stampConfig = resolveStampConfig(
+    'obiage',
+    params.serialNumber,
+    targetBandBg,
+    params.stamp
+  );
+  const svg = buildPrintBandsSvg(dims.widthMm, dims.heightMm, bands, stampConfig);
+  const fileSerial = params.stamp?.formalSerial?.trim() || params.serialNumber;
   const name =
-    sanitizeFilenamePart(params.serialNumber) +
+    sanitizeFilenamePart(fileSerial) +
     '_obiage_' +
     input.mode +
     '_print_' +
