@@ -60,11 +60,7 @@ type GroupFieldKey =
 interface Point2D { x: number; y: number; }
 interface HomographyMatrix { a: number; b: number; c: number; d: number; e: number; f: number; g: number; h: number; valid: boolean; }
 interface ObiageQuadCorners { tl: [number, number]; tr: [number, number]; br: [number, number]; bl: [number, number]; }
-interface ObiageStageView {
-  zoom: number;
-  offsetX: number;
-  offsetY: number;
-}
+interface ObiageStageView { zoom: number; offsetX: number; offsetY: number; }
 interface ObiageLayerGroupSpec {
   id: ObiageLayerGroupId;
   shortLabel: string;
@@ -114,27 +110,12 @@ interface SpecTokenPayload {
   sp?: PrintStampPosition;
 }
 
-// 落款プレート既定値（月次スケジュールに合わせた見本・候補）
-const SAMPLE_FORMAL_SERIAL = '202701-001';
-const DEFAULT_PROD_YEAR_MONTH = '2027.02';
-const PROD_YEAR_MONTH_PRESETS: readonly string[] = ['2027.02', '2027.04'];
-
-const STAMP_THEME_LABELS: Record<PrintStampTheme, string> = {
-  light: '生成白地',
-  dark: '墨地',
-  auto: '自動反転',
-};
-
 // 再調整中は true にして画面上に「サイズ・位置調整」ボタンを表示（確定後に false に戻すと ?debug=1 専用になります）
 const ENABLE_ADJUST_UI_BUTTON = true;
 const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:obiage-adjust-draft:v1';
 
 // 画像全体の表示サイズ・位置（枠フィット初期値）
-const INITIAL_STAGE_VIEW: ObiageStageView = {
-  zoom: 1.24,
-  offsetX: 0,
-  offsetY: 2,
-};
+const INITIAL_STAGE_VIEW: ObiageStageView = { zoom: 1.24, offsetX: 0, offsetY: 2 };
 
 // 4点パース・柄サイズ位置の初期値
 const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
@@ -156,10 +137,16 @@ const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
 ];
 const INITIAL_BACK_DESAT_PCT = 35;
 
-// 枠外の4点ハンドル（-25%〜125%）がカード内に収まってドラッグしやすくなる縮小率
 const HANDLE_EDIT_VIEW_SCALE = 0.72;
+const STAMP_SAMPLE_SERIAL = '202701-001';
+const STAMP_SAMPLE_YM = '2027.02';
+const STAMP_YM_QUICK_CHOICES = ['2027.02', '2027.04'] as const;
+const STAMP_THEME_OPTIONS: Array<{ value: PrintStampTheme; label: string; shortLabel: string }> = [
+  { value: 'light', label: '生成白地（推奨）', shortLabel: '白地' },
+  { value: 'dark', label: '墨地（白枠）', shortLabel: '墨地' },
+  { value: 'auto', label: '自動反転', shortLabel: '自動' },
+];
 
-// 左半分で極小（0.5mm＝1リピート1mm・遠目無地風）〜小千鳥（6mm）を細かく狙える非線形ステップ
 const HOUNDSTOOTH_MM_STEPS: readonly number[] = [
   0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0,
   3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 7.0, 8.0, 9.0, 10, 12, 14, 16, 18, 20, 24, 28,
@@ -274,28 +261,12 @@ function fmtMm(v: number): string {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
-function incrementFormalSerial(raw: string): string {
-  const trimmed = raw.trim();
-  const m = trimmed.match(/^([A-Za-z0-9]+)-(\d+)$/);
-  if (m) {
-    const nextNum = parseInt(m[2], 10) + 1;
-    return m[1] + '-' + String(nextNum).padStart(m[2].length, '0');
-  }
-  if (/^\d+$/.test(trimmed)) {
-    return String(parseInt(trimmed, 10) + 1).padStart(trimmed.length, '0');
-  }
-  return SAMPLE_FORMAL_SERIAL;
-}
-
 function findClosestHoundstoothIndex(mm: number): number {
   let bestIdx = 0;
   let bestDiff = Infinity;
   for (let i = 0; i < HOUNDSTOOTH_MM_STEPS.length; i += 1) {
     const diff = Math.abs(HOUNDSTOOTH_MM_STEPS[i] - mm);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      bestIdx = i;
-    }
+    if (diff < bestDiff) { bestDiff = diff; bestIdx = i; }
   }
   return bestIdx;
 }
@@ -318,11 +289,7 @@ const fmtSignedPct = (pct: number): string => {
 const createSerialId = (): string => 'IRO-OBG-' + String(Math.floor(1000 + Math.random() * 9000));
 const randomInt = (min: number, max: number): number => Math.floor(min + Math.random() * (max - min + 1));
 
-function formatAllAdjustAsCode(
-  stageView: ObiageStageView,
-  groups: ObiageLayerGroupSpec[],
-  backDesatPct: number
-): string {
+function formatAllAdjustAsCode(stageView: ObiageStageView, groups: ObiageLayerGroupSpec[], backDesatPct: number): string {
   const lines = [
     'const INITIAL_STAGE_VIEW: ObiageStageView = {',
     '  zoom: ' + Number(stageView.zoom.toFixed(2)) + ',',
@@ -424,11 +391,6 @@ function decodeSpecToken(token: string): SpecTokenPayload | null {
     for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
     const o = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
     if (!o || typeof o !== 'object') return null;
-    const se: 0 | 1 | undefined = o.se === 0 ? 0 : o.se === 1 ? 1 : undefined;
-    const st: PrintStampTheme | undefined =
-      o.st === 'light' || o.st === 'dark' || o.st === 'auto' ? o.st : undefined;
-    const sp: PrintStampPosition | undefined =
-      o.sp === 'top' || o.sp === 'bottom' ? o.sp : undefined;
     return {
       m: o.m === 's' ? 's' : 't',
       a: sanitizeSharedState(o.a, DEFAULT_TRICOLOR_BLOCKS.sideA),
@@ -437,9 +399,9 @@ function decodeSpecToken(token: string): SpecTokenPayload | null {
       s: sanitizeSharedState(o.s, DEFAULT_SINGLE_PATTERN),
       t: typeof o.t === 'string' ? o.t : undefined,
       id: typeof o.id === 'string' ? o.id : undefined,
-      se,
-      st,
-      sp,
+      se: o.se === 0 ? 0 : o.se === 1 ? 1 : undefined,
+      st: o.st === 'light' || o.st === 'dark' || o.st === 'auto' ? o.st : undefined,
+      sp: o.sp === 'top' || o.sp === 'bottom' ? o.sp : undefined,
     };
   } catch {
     return null;
@@ -472,11 +434,8 @@ function buildHorizontalStripStyle(state: SharedPatternState, output: ObiagePatt
   if (state.patternType === 'stripe' && state.stripeDir !== 'diagonal') {
     const swappedDir: StripeDirection = state.stripeDir === 'vertical' ? 'horizontal' : 'vertical';
     const rotSvg = generateStripeSvg({
-      direction: swappedDir,
-      lineWidth: state.primaryMm,
-      gap: state.secondaryMm,
-      bgColor: state.bgColor,
-      stripeColor: state.patternColor,
+      direction: swappedDir, lineWidth: state.primaryMm, gap: state.secondaryMm,
+      bgColor: state.bgColor, stripeColor: state.patternColor,
     });
     svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rotSvg);
   }
@@ -521,8 +480,7 @@ function expandPt(pt: Point2D, cx: number, cy: number, px: number): Point2D {
 
 function drawTexturedTriangle(
   ctx: CanvasRenderingContext2D, pattern: CanvasPattern,
-  d0: Point2D, d1: Point2D, d2: Point2D,
-  s0: Point2D, s1: Point2D, s2: Point2D, expandPx: number
+  d0: Point2D, d1: Point2D, d2: Point2D, s0: Point2D, s1: Point2D, s2: Point2D, expandPx: number
 ) {
   const ds1x = s1.x - s0.x, ds1y = s1.y - s0.y, ds2x = s2.x - s0.x, ds2y = s2.y - s0.y;
   const det = ds1x * ds2y - ds2x * ds1y;
@@ -724,7 +682,6 @@ async function renderObiageCompositePngDataUrl(params: {
         applyDesat: true, shadingOpacity, applyShading: true,
       });
     }
-
     const side = Math.max(imgW, imgH);
     const out = document.createElement('canvas'); out.width = side; out.height = side;
     const oCtx = out.getContext('2d');
@@ -755,13 +712,7 @@ function PatternGlyph({ type }: { type: SharedPatternType }) {
   if (type === 'dot') return <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.5" /><circle cx="12" cy="4" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="4" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /></svg>;
   if (type === 'grid') return <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden="true"><rect x="2" y="2" width="12" height="12" /><line x1="6" y1="2" x2="6" y2="14" /><line x1="10" y1="2" x2="10" y2="14" /><line x1="2" y1="6" x2="14" y2="6" /><line x1="2" y1="10" x2="14" y2="10" /></svg>;
   if (type === 'gingham') return <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="0.8" /><rect x="2" y="2" width="4" height="12" fillOpacity="0.35" /><rect x="10" y="2" width="4" height="12" fillOpacity="0.35" /><rect x="2" y="2" width="12" height="4" fillOpacity="0.35" /><rect x="2" y="10" width="12" height="4" fillOpacity="0.35" /></svg>;
-  if (type === 'houndstooth') {
-    return (
-      <svg viewBox="0 0 100 100" width="12" height="12" fill="currentColor" aria-hidden="true">
-        <path d="M0 0H75L50 25V50L0 100V75L25 50H0ZM100 0V25L75 50H50ZM50 75V100H25Z" />
-      </svg>
-    );
-  }
+  if (type === 'houndstooth') return <svg viewBox="0 0 100 100" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M0 0H75L50 25V50L0 100V75L25 50H0ZM100 0V25L75 50H50ZM50 75V100H25Z" /></svg>;
   return <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="4" height="4" /><rect x="10" y="2" width="4" height="4" /><rect x="6" y="6" width="4" height="4" /><rect x="2" y="10" width="4" height="4" /><rect x="10" y="10" width="4" height="4" /></svg>;
 }
 
@@ -831,16 +782,12 @@ function ObiageQuadOverlay({
     gridLines.push({ key: 'v' + j, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
   }
   const poly = (q: ObiageQuadCorners) => q.tl.join(',') + ' ' + q.tr.join(',') + ' ' + q.br.join(',') + ' ' + q.bl.join(',');
-
   const containW = imageAspect >= 1 ? 100 : imageAspect * 100;
   const containH = imageAspect >= 1 ? 100 / imageAspect : 100;
   const boxStyle: CSSProperties = {
-    width: containW.toFixed(3) + '%',
-    height: containH.toFixed(3) + '%',
-    left: ((100 - containW) / 2).toFixed(3) + '%',
-    top: ((100 - containH) / 2).toFixed(3) + '%',
+    width: containW.toFixed(3) + '%', height: containH.toFixed(3) + '%',
+    left: ((100 - containW) / 2).toFixed(3) + '%', top: ((100 - containH) / 2).toFixed(3) + '%',
   };
-
   return (
     <div className="absolute z-50" style={boxStyle}>
       <svg ref={svgRef} viewBox="0 0 100 100" preserveAspectRatio="none" onPointerMove={handleMove} onPointerUp={endDrag} onPointerCancel={endDrag} className="h-full w-full touch-none select-none overflow-visible">
@@ -889,26 +836,14 @@ function ObiagePreviewStage({
   const ordered = useMemo(() => [...layers].sort((a, b) => a.z - b.z), [layers]);
   const satFactor = Math.max(0, 1 - backDesatPct / 100);
   const backVeilOpacity = (backDesatPct / 100) * 0.14;
-
   const imageAspect = useMemo(() => {
     const sample = maskImages[OBIAGE_IMAGES.rightBase] ?? Object.values(maskImages)[0];
     if (!sample || !sample.naturalWidth || !sample.naturalHeight) return 1;
     return sample.naturalWidth / sample.naturalHeight;
   }, [maskImages]);
-
   const stageTransform: CSSProperties = handleEditZoomOut
     ? { transform: 'scale(' + HANDLE_EDIT_VIEW_SCALE + ')', transformOrigin: 'center center' }
-    : {
-        transform:
-          'translate(' +
-          stageView.offsetX.toFixed(2) +
-          '%, ' +
-          stageView.offsetY.toFixed(2) +
-          '%) scale(' +
-          stageView.zoom.toFixed(3) +
-          ')',
-        transformOrigin: 'center center',
-      };
+    : { transform: 'translate(' + stageView.offsetX.toFixed(2) + '%, ' + stageView.offsetY.toFixed(2) + '%) scale(' + stageView.zoom.toFixed(3) + ')', transformOrigin: 'center center' };
 
   return (
     <div className={'relative aspect-square h-full max-h-full max-w-full mx-auto bg-white ' + (handleEditZoomOut ? 'overflow-visible bg-neutral-50/60' : 'overflow-hidden')}>
@@ -929,7 +864,6 @@ function ObiagePreviewStage({
                 ? { filter: 'saturate(' + satFactor.toFixed(2) + ') brightness(' + (1 + backVeilOpacity * 0.35).toFixed(2) + ')' }
                 : undefined;
             const tilePct = ((layer.output.tileSizeMm * (group.scale / 100)) / (OBIAGE_LOGICAL_WIDTH_MM * 2.5)) * 100;
-
             return (
               <div key={layer.id} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity" style={{ zIndex: layer.z, opacity: isolateGroupId && isolateGroupId !== layer.groupId ? 0.15 : 1 }}>
                 {showMeshOverlay && <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-25" style={{ ...maskStyle, backgroundColor: '#737373' }} />}
@@ -955,7 +889,6 @@ function ObiagePreviewStage({
         </div>
         {showMeshOverlay && <ObiageQuadOverlay groups={groups} activeGroupId={activeGroupId} imageAspect={imageAspect} onSelectGroup={onSelectGroup} onUpdateCorner={onUpdateCorner} />}
       </div>
-
       {showFrameGuide && (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-40">
           <div className="absolute inset-0 border-2 border-neutral-950/50" />
@@ -983,9 +916,7 @@ function TricolorDiagramCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
           <span className="text-[11px] font-medium tracking-[0.06em] text-neutral-900">展開図と結び方の見え方</span>
-          <span className="font-mono text-[9.5px] tracking-[0.1em] text-neutral-400 tabular-nums">
-            {OBIAGE_TRICOLOR_CM.sideA} : {OBIAGE_TRICOLOR_CM.center} : {OBIAGE_TRICOLOR_CM.sideB} cm
-          </span>
+          <span className="font-mono text-[9.5px] tracking-[0.1em] text-neutral-400 tabular-nums">{OBIAGE_TRICOLOR_CM.sideA} : {OBIAGE_TRICOLOR_CM.center} : {OBIAGE_TRICOLOR_CM.sideB} cm</span>
         </div>
         <button type="button" onClick={onRotate} className="font-mono text-[9.5px] border border-neutral-200 bg-neutral-50 hover:border-neutral-950 px-2 py-0.5 text-neutral-600 transition-colors">⇄ ROTATE</button>
       </div>
@@ -1069,7 +1000,6 @@ function ObiageFullAdjustPanel({
     { field: 'shiftX', label: 'SHIFT X（柄の横送り）', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
     { field: 'shiftY', label: 'SHIFT Y（柄の縦送り）', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
   ];
-
   return (
     <div className="bg-white border-2 border-neutral-950 p-3.5 text-left space-y-3">
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
@@ -1079,12 +1009,10 @@ function ObiageFullAdjustPanel({
         </div>
         <button type="button" onClick={onClose} className="shrink-0 px-2 py-1 border border-neutral-300 text-[10px] hover:border-neutral-950">閉じる ×</button>
       </div>
-
       <div className="grid grid-cols-2 gap-1 bg-neutral-100 p-0.5 border border-neutral-200">
         <button type="button" onClick={() => onChangeSubTab('stage')} className={'py-2 text-[11px] ' + (adjustSubTab === 'stage' ? 'bg-neutral-950 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950')}>① 画像サイズ・位置</button>
         <button type="button" onClick={() => onChangeSubTab('mesh')} className={'py-2 text-[11px] ' + (adjustSubTab === 'mesh' ? 'bg-neutral-950 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950')}>② 柄のパース・位置</button>
       </div>
-
       {adjustSubTab === 'stage' ? (
         <div className="space-y-3 bg-neutral-50 border border-neutral-200 p-3">
           <p className="text-[10.5px] text-neutral-600 leading-relaxed">正方形枠の点線ガイド（内側3%）を目安に、端が切れない最大の大きさ・中心位置へ合わせてください。</p>
@@ -1176,18 +1104,15 @@ function ObiageFullAdjustPanel({
           </div>
         </div>
       )}
-
       <div className="flex gap-2 pt-1 border-t border-neutral-200">
-        <button type="button" onClick={onCopyCode} className="flex-1 py-2.5 bg-neutral-950 text-white text-[11px] font-medium hover:bg-neutral-800">
-          {copyGroupFeedback === 'copied' ? '調整コードをコピーしました！（チャットに貼ってください）' : copyGroupFeedback === 'error' ? 'コピー失敗' : '調整コードをコピー（画像位置＋3面パース一括）'}
-        </button>
+        <button type="button" onClick={onCopyCode} className="flex-1 py-2.5 bg-neutral-950 text-white text-[11px] font-medium hover:bg-neutral-800">{copyGroupFeedback === 'copied' ? '調整コードをコピーしました！（チャットに貼ってください）' : copyGroupFeedback === 'error' ? 'コピー失敗' : '調整コードをコピー（画像位置＋3面パース一括）'}</button>
         <button type="button" onClick={onResetAll} className="px-3 py-2 border border-neutral-300 bg-white text-[10.5px] hover:border-neutral-950">初期値に戻す</button>
       </div>
     </div>
   );
 }
 
-function HoundstoothScaleSlider({ value, onChange }: { value: number; onChange: (mm: number) => void }) {
+function HoundstoothScaleSlider({ value, onChange }: { value: number; onChange: (mm: number) => void; }) {
   const idx = findClosestHoundstoothIndex(value);
   const maxIdx = HOUNDSTOOTH_MM_STEPS.length - 1;
   return (
@@ -1201,18 +1126,12 @@ function HoundstoothScaleSlider({ value, onChange }: { value: number; onChange: 
         </div>
       </div>
       <input type="range" min={0} max={maxIdx} step={1} value={idx} onChange={(e) => onChange(HOUNDSTOOTH_MM_STEPS[Number(e.target.value)])} className="lab-slider" />
-      <div className="flex justify-between text-[9.5px] text-neutral-400">
-        <span>← 極小（遠目無地風）</span>
-        <span>小千鳥</span>
-        <span>大千鳥 →</span>
-      </div>
+      <div className="flex justify-between text-[9.5px] text-neutral-400"><span>← 極小（遠目無地風）</span><span>小千鳥</span><span>大千鳥 →</span></div>
     </div>
   );
 }
 
-function StepperSlider({
-  label, value, unit, min, max, step = 1, onChange,
-}: {
+function StepperSlider({ label, value, unit, min, max, step = 1, onChange }: {
   label: string; value: number; unit: string; min: number; max: number; step?: number; onChange: (v: number) => void;
 }) {
   const shown = unit === '×2' ? value * 2 : value;
@@ -1254,9 +1173,7 @@ function SpecimenColorGrid({
             <span className="shrink-0 font-mono text-[8.5px] text-neutral-400 pr-0.5">最近</span>
             {recentColors.slice(0, 5).map((hex) => {
               const sel = hex.toLowerCase() === selectedHex.toLowerCase();
-              return (
-                <button key={'r-' + hex} type="button" onClick={() => onSelect(hex)} title={formatColorShort(hex)} className={'shrink-0 h-6 w-6 border ' + (sel ? 'border-neutral-950 ring-1 ring-neutral-950' : 'border-neutral-300')} style={{ backgroundColor: hex }} />
-              );
+              return <button key={'r-' + hex} type="button" onClick={() => onSelect(hex)} title={formatColorShort(hex)} className={'shrink-0 h-6 w-6 border ' + (sel ? 'border-neutral-950 ring-1 ring-neutral-950' : 'border-neutral-300')} style={{ backgroundColor: hex }} />;
             })}
             <span className="shrink-0 w-px h-4 bg-neutral-200 mx-0.5" aria-hidden="true" />
           </React.Fragment>
@@ -1266,13 +1183,11 @@ function SpecimenColorGrid({
           const sel = item.hex.toLowerCase() === selectedHex.toLowerCase();
           return (
             <button key={'q-' + item.hex} type="button" onClick={() => onSelect(item.hex)} className={'shrink-0 flex items-center gap-1 border px-1.5 py-0.5 text-[9.5px] ' + (sel ? 'border-neutral-950 bg-neutral-950 text-white' : 'border-neutral-200 bg-white text-neutral-700')}>
-              <span className="h-2.5 w-2.5 border border-black/15" style={{ backgroundColor: item.hex }} />
-              <span>{item.label}</span>
+              <span className="h-2.5 w-2.5 border border-black/15" style={{ backgroundColor: item.hex }} /><span>{item.label}</span>
             </button>
           );
         })}
       </div>
-
       <div className="flex gap-1 overflow-x-auto pb-0.5 scrollbar-thin">
         {COLOR_FAMILIES.map((f) => (
           <button key={f.id} type="button" onClick={() => onFamilyChange(f.id)} className={'shrink-0 px-2 py-1 text-[10px] border transition-colors ' + (family === f.id ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-500')}>{f.label}</button>
@@ -1344,15 +1259,16 @@ export default function ObiagePage() {
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
 
-  // 落款プレート刻印ステート（正式シリアル・製作年月は工場PC用 ?print=1 バーから入力）
   const [title, setTitle] = useState<string>(TRICOLOR_PRESETS[0].suggestedTitle);
   const [memo, setMemo] = useState<string>('');
   const [serialNumber, setSerialNumber] = useState<string>('');
+
+  // 落款プレート刻印設定（お客さん切替＋工場PC用正式シリアル・製作年月）
   const [stampEnabled, setStampEnabled] = useState<boolean>(true);
   const [stampTheme, setStampTheme] = useState<PrintStampTheme>('light');
   const [stampPosition, setStampPosition] = useState<PrintStampPosition>('bottom');
   const [formalSerial, setFormalSerial] = useState<string>('');
-  const [prodYearMonth, setProdYearMonth] = useState<string>(DEFAULT_PROD_YEAR_MONTH);
+  const [prodYearMonth, setProdYearMonth] = useState<string>('');
   const [stampPreviewUrl, setStampPreviewUrl] = useState<string | null>(null);
 
   const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'error'>('idle');
@@ -1371,7 +1287,6 @@ export default function ObiagePage() {
 
   const markImageFailed = useCallback((src: string) => setFailedSrcs((p) => (p[src] ? p : { ...p, [src]: true })), []);
 
-  // 初回マウント：調整ドラフト・URLパラメータ・共有柄・最近使った色の復元
   useEffect(() => {
     setSerialNumber(createSerialId());
     setRecentColors(loadRecentColors());
@@ -1379,11 +1294,7 @@ export default function ObiagePage() {
       try {
         const rawDraft = window.localStorage.getItem(ADJUST_DRAFT_STORAGE_KEY);
         if (rawDraft) {
-          const parsed = JSON.parse(rawDraft) as {
-            stageView?: ObiageStageView;
-            groups?: ObiageLayerGroupSpec[];
-            backDesatPct?: number;
-          };
+          const parsed = JSON.parse(rawDraft) as { stageView?: ObiageStageView; groups?: ObiageLayerGroupSpec[]; backDesatPct?: number; };
           if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
             setStageView({
               zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
@@ -1391,30 +1302,23 @@ export default function ObiagePage() {
               offsetY: Math.max(-30, Math.min(30, parsed.stageView.offsetY ?? 0)),
             });
           }
-          if (Array.isArray(parsed.groups) && parsed.groups.length === INITIAL_OBIAGE_GROUPS.length) {
-            setGroups(cloneGroups(parsed.groups));
-          }
-          if (typeof parsed.backDesatPct === 'number') {
-            setBackDesatPct(parsed.backDesatPct);
-          }
+          if (Array.isArray(parsed.groups) && parsed.groups.length === INITIAL_OBIAGE_GROUPS.length) setGroups(cloneGroups(parsed.groups));
+          if (typeof parsed.backDesatPct === 'number') setBackDesatPct(parsed.backDesatPct);
         }
       } catch {}
       setDraftHydrated(true);
 
       const params = new URLSearchParams(window.location.search);
-      const dbg = params.get('debug') === '1' || params.get('adjust') === '1';
-      if (dbg) {
+      if (params.get('debug') === '1' || params.get('adjust') === '1') {
         setDebugAllowed(true);
         setShowAdjustPanel(true);
       }
 
       const printFlag = params.get('print') === '1';
       const specParam = params.get('spec');
-      let restoredFromSpec = false;
       if (specParam) {
         const decoded = decodeSpecToken(specParam);
         if (decoded) {
-          restoredFromSpec = true;
           setMode(decoded.m === 's' ? 'single' : 'tricolor');
           setTricolorBlocks({ sideA: decoded.a, center: decoded.c, sideB: decoded.b });
           setSinglePattern(decoded.s);
@@ -1423,11 +1327,17 @@ export default function ObiagePage() {
           if (decoded.se !== undefined) setStampEnabled(decoded.se === 1);
           if (decoded.st) setStampTheme(decoded.st);
           if (decoded.sp) setStampPosition(decoded.sp);
+          setIsPrintMode(printFlag);
+          return () => {
+            if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+            if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
+            if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
+          };
         }
       }
       if (printFlag) setIsPrintMode(true);
 
-      if (!restoredFromSpec && isPatternSyncEnabled()) {
+      if (isPatternSyncEnabled()) {
         const shared = loadSharedPattern();
         if (shared && shared.sourceItem !== 'obiage') {
           const clean = sanitizeSharedState(shared, DEFAULT_SINGLE_PATTERN);
@@ -1452,12 +1362,7 @@ export default function ObiagePage() {
 
   useEffect(() => {
     if (!draftHydrated || typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(
-        ADJUST_DRAFT_STORAGE_KEY,
-        JSON.stringify({ stageView, groups, backDesatPct })
-      );
-    } catch {}
+    try { window.localStorage.setItem(ADJUST_DRAFT_STORAGE_KEY, JSON.stringify({ stageView, groups, backDesatPct })); } catch {}
   }, [draftHydrated, stageView, groups, backDesatPct]);
 
   useEffect(() => subscribeSharedPattern(() => {}), []);
@@ -1521,24 +1426,13 @@ export default function ObiagePage() {
   const shadingOpacity = SHADING_OPACITY[shadingMode];
   const trimmedTitle = title.trim() || (mode === 'tricolor' ? 'トリコロール帯揚げ' : 'カスタム帯揚げ');
 
-  const stampTargetBandBg =
-    mode === 'single'
-      ? singlePattern.bgColor
-      : stampPosition === 'top'
-        ? tricolorBlocks.sideA.bgColor
-        : tricolorBlocks.sideB.bgColor;
+  const stampTargetBgColor = useMemo(() => {
+    if (mode === 'single') return singlePattern.bgColor;
+    return stampPosition === 'top' ? tricolorBlocks.sideA.bgColor : tricolorBlocks.sideB.bgColor;
+  }, [mode, singlePattern.bgColor, stampPosition, tricolorBlocks.sideA.bgColor, tricolorBlocks.sideB.bgColor]);
 
-  const stampPositionLabel =
-    mode === 'tricolor'
-      ? stampPosition === 'top'
-        ? '上端（端A側）'
-        : '下端（端B側）'
-      : stampPosition === 'top'
-        ? '上端側'
-        : '下端側';
-
-  // 実際の原寸PNG／SVG書き出しに渡す刻印オプション
-  const printStampOptions = useMemo<PrintStampOptions>(() => ({
+  // 実際の原寸出力用オプション（未入力項目は誤印字防止のため undefined を渡す）
+  const exportStampOptions = useMemo<PrintStampOptions>(() => ({
     enabled: stampEnabled,
     formalSerial: formalSerial.trim() || undefined,
     title: trimmedTitle,
@@ -1547,67 +1441,44 @@ export default function ObiagePage() {
     theme: stampTheme,
   }), [stampEnabled, formalSerial, trimmedTitle, prodYearMonth, stampPosition, stampTheme]);
 
-  // 落款プレートのリアルタイム見本（クライアント側でのみ生成してハイドレーション警告を回避）
+  // 画面プレビュー用の落款プレートPNGをリアルタイム生成
   useEffect(() => {
     if (!stampEnabled) {
       setStampPreviewUrl(null);
       return;
     }
-    const previewSerial = formalSerial.trim()
-      ? formalSerial.trim()
-      : isPrintMode
-        ? serialNumber || SAMPLE_FORMAL_SERIAL
-        : SAMPLE_FORMAL_SERIAL;
-    const previewYm = isPrintMode
-      ? prodYearMonth.trim() || undefined
-      : prodYearMonth.trim() || DEFAULT_PROD_YEAR_MONTH;
     const url = renderPrintStampPreviewDataUrl({
       itemId: 'obiage',
-      serialNumber: previewSerial,
-      targetBandBgColor: stampTargetBandBg,
+      serialNumber: formalSerial.trim() || (isPrintMode ? serialNumber || 'IRO-OBG' : STAMP_SAMPLE_SERIAL),
+      targetBandBgColor: stampTargetBgColor,
       stamp: {
         enabled: true,
-        formalSerial: previewSerial,
+        formalSerial: formalSerial.trim() || (isPrintMode ? serialNumber || undefined : STAMP_SAMPLE_SERIAL),
         title: trimmedTitle,
-        prodYearMonth: previewYm,
+        prodYearMonth: prodYearMonth.trim() || (isPrintMode ? undefined : STAMP_SAMPLE_YM),
         position: stampPosition,
         theme: stampTheme,
       },
-      previewDpi: 96,
+      previewDpi: 150,
     });
     setStampPreviewUrl(url);
-  }, [
-    stampEnabled,
-    formalSerial,
-    isPrintMode,
-    serialNumber,
-    prodYearMonth,
-    stampTargetBandBg,
-    trimmedTitle,
-    stampPosition,
-    stampTheme,
-  ]);
+  }, [stampEnabled, formalSerial, prodYearMonth, isPrintMode, serialNumber, stampTargetBgColor, trimmedTitle, stampPosition, stampTheme]);
 
   const printInput = useMemo<ObiageTricolorPrintInput>(() => ({
-    mode,
-    single: singlePattern,
-    sideA: tricolorBlocks.sideA,
-    center: tricolorBlocks.center,
-    sideB: tricolorBlocks.sideB,
+    mode, single: singlePattern, sideA: tricolorBlocks.sideA, center: tricolorBlocks.center, sideB: tricolorBlocks.sideB,
   }), [mode, singlePattern, tricolorBlocks]);
+
+  const stampThemeLabel = STAMP_THEME_OPTIONS.find((o) => o.value === stampTheme)?.shortLabel ?? '白地';
+  const stampPosLabel = mode === 'tricolor'
+    ? (stampPosition === 'top' ? '上端側（端A）' : '下端側（端B）')
+    : (stampPosition === 'top' ? '上端側' : '下端側');
 
   const buildSpecUrl = useCallback((): string => {
     const token = encodeSpecToken({
       m: mode === 'single' ? 's' : 't',
-      a: tricolorBlocks.sideA,
-      c: tricolorBlocks.center,
-      b: tricolorBlocks.sideB,
-      s: singlePattern,
-      t: trimmedTitle,
-      id: serialNumber || 'IRO-OBG',
-      se: stampEnabled ? 1 : 0,
-      st: stampTheme,
-      sp: stampPosition,
+      a: tricolorBlocks.sideA, c: tricolorBlocks.center, b: tricolorBlocks.sideB, s: singlePattern,
+      t: trimmedTitle, id: serialNumber || 'IRO-OBG',
+      se: stampEnabled ? 1 : 0, st: stampTheme, sp: stampPosition,
     });
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     return origin + '/obiage?print=1&spec=' + token;
@@ -1616,13 +1487,12 @@ export default function ObiagePage() {
   const fullSpecSummary = useMemo(() => {
     const sizeLine = '原稿サイズ: ' + OBIAGE_WIDTH_CM + ' × ' + OBIAGE_TOTAL_LENGTH_CM + ' cm（縦長 / 150dpi: ' + printDims.widthPx + ' × ' + printDims.heightPx + ' px）';
     const stampLine = stampEnabled
-      ? '落款プレート刻印: あり（' + STAMP_THEME_LABELS[stampTheme] + ' / ' + stampPositionLabel + '・端から' + DEFAULT_STAMP_MARGIN_END_CM + 'cm内側 / 正式番号は締切後採番）'
+      ? '落款プレート刻印: あり（無料 / ' + stampPosLabel + '・' + stampThemeLabel + ' / ' + DEFAULT_STAMP_WIDTH_CM.toFixed(1) + '×' + DEFAULT_STAMP_HEIGHT_CM.toFixed(1) + 'cm）'
       : '落款プレート刻印: なし';
     const lines = mode === 'tricolor'
       ? [
           'アイテム: 帯揚げ（トリコロール / 比率 ' + OBIAGE_TRICOLOR_CM.sideA + ' : ' + OBIAGE_TRICOLOR_CM.center + ' : ' + OBIAGE_TRICOLOR_CM.sideB + ' cm）',
-          sizeLine,
-          stampLine,
+          sizeLine, stampLine,
           '【端A（' + OBIAGE_TRICOLOR_CM.sideA + 'cm）】\n' + tricolorOutputs.sideA.specSummary,
           '【中央（' + OBIAGE_TRICOLOR_CM.center + 'cm）】\n' + tricolorOutputs.center.specSummary,
           '【端B（' + OBIAGE_TRICOLOR_CM.sideB + 'cm）】\n' + tricolorOutputs.sideB.specSummary,
@@ -1631,27 +1501,18 @@ export default function ObiagePage() {
       : ['アイテム: 帯揚げ（単体）', sizeLine, stampLine, singleOutput.specSummary];
     if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
-  }, [mode, tricolorOutputs, singleOutput, backDesatPct, memo, printDims, stampEnabled, stampTheme, stampPositionLabel]);
+  }, [mode, tricolorOutputs, singleOutput, backDesatPct, memo, printDims, stampEnabled, stampPosLabel, stampThemeLabel]);
 
   const publishShared = (pat: SharedPatternState) => {
     if (isPatternSyncEnabled()) saveSharedPattern(pat, 'obiage');
   };
 
   const handleUpdateEditorState = (updater: (p: SharedPatternState) => SharedPatternState) => {
-    setSyncNotice(null);
-    setSubmitResult(null);
+    setSyncNotice(null); setSubmitResult(null);
     if (mode === 'single') {
-      setSinglePattern((prev) => {
-        const next = updater(prev);
-        publishShared(next);
-        return next;
-      });
+      setSinglePattern((prev) => { const next = updater(prev); publishShared(next); return next; });
     } else {
-      setTricolorBlocks((prev) => {
-        const nextZone = updater(prev[activeZone]);
-        publishShared(nextZone);
-        return { ...prev, [activeZone]: nextZone };
-      });
+      setTricolorBlocks((prev) => { const nextZone = updater(prev[activeZone]); publishShared(nextZone); return { ...prev, [activeZone]: nextZone }; });
     }
   };
 
@@ -1690,10 +1551,7 @@ export default function ObiagePage() {
       return mkPat(pt, bg, pat, mm, randomInt(4, 12), dirs[randomInt(0, 2)], randomInt(0, 1) === 0 ? 'staggered' : 'grid');
     };
     const next = { sideA: mk(h[0], h[1]), center: mk(h[2], h[3]), sideB: mk(h[4], h[5]) };
-    setSyncNotice(null);
-    setTricolorBlocks(next);
-    publishShared(next[activeZone]);
-    setSubmitResult(null);
+    setSyncNotice(null); setTricolorBlocks(next); publishShared(next[activeZone]); setSubmitResult(null);
   };
 
   const handleUpdateStageView = useCallback((patch: Partial<ObiageStageView>) => {
@@ -1707,39 +1565,24 @@ export default function ObiagePage() {
   }, []);
   const handleApplyTestPattern = (kind: 'stripe' | 'checker' | 'houndstooth') => {
     setPerspEnabled(true);
-    const base =
-      kind === 'stripe'
-        ? mkPat('stripe', '#f3f3f2', '#17161a', 3, 5, 'vertical')
-        : kind === 'checker'
-          ? mkPat('checker', '#f3f3f2', '#17161a', 6, 6)
-          : mkPat('houndstooth', '#f3f3f2', '#17161a', 4.5, 6);
+    const base = kind === 'stripe' ? mkPat('stripe', '#f3f3f2', '#17161a', 3, 5, 'vertical')
+      : kind === 'checker' ? mkPat('checker', '#f3f3f2', '#17161a', 6, 6)
+      : mkPat('houndstooth', '#f3f3f2', '#17161a', 4.5, 6);
     if (mode === 'single') setSinglePattern(base);
     else setTricolorBlocks({ sideA: { ...base, patternColor: '#b94047' }, center: base, sideB: { ...base, patternColor: '#223a70' } });
   };
   const handleResetAllAdjust = () => {
-    setStageView({ ...INITIAL_STAGE_VIEW });
-    setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS));
-    setBackDesatPct(INITIAL_BACK_DESAT_PCT);
-    if (typeof window !== 'undefined') {
-      try { window.localStorage.removeItem(ADJUST_DRAFT_STORAGE_KEY); } catch {}
-    }
+    setStageView({ ...INITIAL_STAGE_VIEW }); setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS)); setBackDesatPct(INITIAL_BACK_DESAT_PCT);
+    if (typeof window !== 'undefined') { try { window.localStorage.removeItem(ADJUST_DRAFT_STORAGE_KEY); } catch {} }
   };
   const handleCopyGroupCode = async () => {
-    try {
-      await navigator.clipboard.writeText(formatAllAdjustAsCode(stageView, groups, backDesatPct));
-      setCopyGroupFeedback('copied');
-    } catch {
-      setCopyGroupFeedback('error');
-    }
+    try { await navigator.clipboard.writeText(formatAllAdjustAsCode(stageView, groups, backDesatPct)); setCopyGroupFeedback('copied'); }
+    catch { setCopyGroupFeedback('error'); }
     if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
     groupCopyTimerRef.current = window.setTimeout(() => setCopyGroupFeedback('idle'), 3000);
   };
   const handleToggleAdjustOpen = () => {
-    setShowAdjustPanel((prev) => {
-      const next = !prev;
-      if (next) setMobileTab('preview');
-      return next;
-    });
+    setShowAdjustPanel((prev) => { const next = !prev; if (next) setMobileTab('preview'); return next; });
   };
 
   const handleCopySpec = async () => {
@@ -1760,27 +1603,25 @@ export default function ObiagePage() {
   const handleExportPrintPng = async () => {
     setIsPrinting(true); setPrintMessage(null);
     try {
-      const d = await exportObiagePrintPng({
-        input: printInput,
-        serialNumber: serialNumber || 'IRO-OBG',
-        stamp: printStampOptions,
+      const fallbackId = serialNumber || 'IRO-OBG';
+      const usedSerial = formalSerial.trim() || fallbackId;
+      const d = await exportObiagePrintPng({ input: printInput, serialNumber: fallbackId, stamp: exportStampOptions });
+      setPrintMessage({
+        kind: 'ok',
+        text: '原寸PNG出力完了（' + d.widthPx + '×' + d.heightPx + 'px / ' + d.dpi + 'dpi / ' + (stampEnabled ? '刻印: No. ' + usedSerial : '刻印なし') + '）',
       });
-      const usedSerial = formalSerial.trim() || serialNumber || 'IRO-OBG';
-      const stampText = stampEnabled ? ' / 刻印: No. ' + usedSerial : ' / 刻印なし';
-      setPrintMessage({ kind: 'ok', text: '原寸PNGを書き出しました（' + d.widthPx + '×' + d.heightPx + 'px / ' + d.dpi + 'dpi' + stampText + '）' });
     } catch (e: unknown) { setPrintMessage({ kind: 'err', text: e instanceof Error ? e.message : '原寸PNGの出力に失敗しました。PCブラウザまたはSVGをお試しください。' }); }
     finally { setIsPrinting(false); }
   };
   const handleExportPrintSvg = () => {
     try {
-      const d = exportObiagePrintSvg({
-        input: printInput,
-        serialNumber: serialNumber || 'IRO-OBG',
-        stamp: printStampOptions,
+      const fallbackId = serialNumber || 'IRO-OBG';
+      const usedSerial = formalSerial.trim() || fallbackId;
+      const d = exportObiagePrintSvg({ input: printInput, serialNumber: fallbackId, stamp: exportStampOptions });
+      setPrintMessage({
+        kind: 'ok',
+        text: '原寸SVG出力完了（' + d.widthCm + '×' + d.heightCm + 'cm / ' + (stampEnabled ? '刻印: No. ' + usedSerial : '刻印なし') + '）',
       });
-      const usedSerial = formalSerial.trim() || serialNumber || 'IRO-OBG';
-      const stampText = stampEnabled ? ' / 刻印: No. ' + usedSerial : ' / 刻印なし';
-      setPrintMessage({ kind: 'ok', text: '原寸SVGを書き出しました（' + d.widthCm + '×' + d.heightCm + 'cm' + stampText + '）' });
     } catch (e: unknown) { setPrintMessage({ kind: 'err', text: e instanceof Error ? e.message : '原寸SVGの出力に失敗しました。' }); }
   };
   const handleSubmitOrder = async () => {
@@ -1819,44 +1660,88 @@ export default function ObiagePage() {
   const isHandleEditZoomOut = isMeshOverlayActive && handleZoomOut;
   const isFrameGuideActive = isAdjustOpen && adjustSubTab === 'stage';
 
-  const mobilePreviewWrapClass =
-    isAdjustOpen
-      ? 'w-full aspect-square max-h-[46dvh]'
-      : mobilePreviewMode === 'large'
-        ? 'w-full aspect-square'
-        : mobileTab === 'color'
-          ? 'w-full h-[30dvh]'
-          : mobileTab === 'pattern'
-            ? 'w-full h-[35dvh]'
-            : mobileTab === 'order'
-              ? 'w-full h-[27dvh]'
-              : 'w-full aspect-square max-h-[48dvh]';
+  const mobilePreviewWrapClass = isAdjustOpen
+    ? 'w-full aspect-square max-h-[46dvh]'
+    : mobilePreviewMode === 'large'
+      ? 'w-full aspect-square'
+      : mobileTab === 'color' ? 'w-full h-[30dvh]'
+      : mobileTab === 'pattern' ? 'w-full h-[35dvh]'
+      : mobileTab === 'order' ? 'w-full h-[27dvh]'
+      : 'w-full aspect-square max-h-[48dvh]';
 
   const renderAdjustPanel = () => (
     <ObiageFullAdjustPanel
-      adjustSubTab={adjustSubTab}
-      onChangeSubTab={setAdjustSubTab}
-      stageView={stageView}
-      onUpdateStageView={handleUpdateStageView}
-      groups={groups}
-      backDesatPct={backDesatPct}
-      activeGroupId={activeGroupId}
-      isolateActive={isolateActive}
-      perspEnabled={perspEnabled}
-      handleZoomOut={handleZoomOut}
-      copyGroupFeedback={copyGroupFeedback}
-      onSelectGroup={setActiveGroupId}
-      onToggleIsolate={() => setIsolateActive((p) => !p)}
-      onTogglePersp={setPerspEnabled}
-      onToggleHandleZoomOut={() => setHandleZoomOut((p) => !p)}
-      onApplyTestPattern={handleApplyTestPattern}
-      onUpdateCorner={handleUpdateCorner}
-      onUpdateField={handleUpdateGroupField}
-      onUpdateBackDesat={setBackDesatPct}
-      onCopyCode={handleCopyGroupCode}
-      onResetAll={handleResetAllAdjust}
-      onClose={() => setShowAdjustPanel(false)}
+      adjustSubTab={adjustSubTab} onChangeSubTab={setAdjustSubTab}
+      stageView={stageView} onUpdateStageView={handleUpdateStageView}
+      groups={groups} backDesatPct={backDesatPct} activeGroupId={activeGroupId}
+      isolateActive={isolateActive} perspEnabled={perspEnabled} handleZoomOut={handleZoomOut}
+      copyGroupFeedback={copyGroupFeedback} onSelectGroup={setActiveGroupId}
+      onToggleIsolate={() => setIsolateActive((p) => !p)} onTogglePersp={setPerspEnabled}
+      onToggleHandleZoomOut={() => setHandleZoomOut((p) => !p)} onApplyTestPattern={handleApplyTestPattern}
+      onUpdateCorner={handleUpdateCorner} onUpdateField={handleUpdateGroupField}
+      onUpdateBackDesat={setBackDesatPct} onCopyCode={handleCopyGroupCode}
+      onResetAll={handleResetAllAdjust} onClose={() => setShowAdjustPanel(false)}
     />
+  );
+
+  const renderStampSection = () => (
+    <div className="border border-neutral-200 bg-neutral-50/60 p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-medium text-neutral-900">落款プレート刻印（無料）</div>
+          <div className="text-[9.5px] text-neutral-500">帯に隠れる端（{DEFAULT_STAMP_MARGIN_END_CM.toFixed(1)}cm内側）に印字</div>
+        </div>
+        <div className="inline-flex shrink-0 border border-neutral-300 bg-white p-0.5">
+          <button type="button" onClick={() => setStampEnabled(true)} className={'px-2.5 py-1 text-[10px] ' + (stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>あり</button>
+          <button type="button" onClick={() => setStampEnabled(false)} className={'px-2.5 py-1 text-[10px] ' + (!stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>なし</button>
+        </div>
+      </div>
+
+      {stampEnabled ? (
+        <div className="space-y-2.5">
+          {stampPreviewUrl && (
+            <div className="border border-neutral-200 p-2.5 flex flex-col items-center gap-1.5" style={{ backgroundColor: stampTargetBgColor }}>
+              <img src={stampPreviewUrl} alt="落款プレートの刻印見本" className="w-full max-w-[300px] h-auto block shadow-sm" />
+              <span className="px-1.5 py-0.5 text-[9px] font-mono bg-white/85 text-neutral-700">
+                実寸 {DEFAULT_STAMP_WIDTH_CM.toFixed(1)} × {DEFAULT_STAMP_HEIGHT_CM.toFixed(1)} cm（端地色上での見え方）
+              </span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <div className="font-mono text-[8.5px] text-neutral-500">配色</div>
+              <div className="grid grid-cols-3 gap-1">
+                {STAMP_THEME_OPTIONS.map((opt) => (
+                  <button key={opt.value} type="button" onClick={() => setStampTheme(opt.value)} className={'py-1 text-[10px] border ' + (stampTheme === opt.value ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
+                    {opt.shortLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="font-mono text-[8.5px] text-neutral-500">配置する端</div>
+              <div className="grid grid-cols-2 gap-1">
+                <button type="button" onClick={() => setStampPosition('bottom')} className={'py-1 text-[10px] border ' + (stampPosition === 'bottom' ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
+                  {mode === 'tricolor' ? '下端（端B）' : '下端側'}
+                </button>
+                <button type="button" onClick={() => setStampPosition('top')} className={'py-1 text-[10px] border ' + (stampPosition === 'top' ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
+                  {mode === 'tricolor' ? '上端（端A）' : '上端側'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-[9.5px] text-neutral-500 leading-relaxed">
+            {formalSerial.trim() && prodYearMonth.trim()
+              ? '※入力済みの正式シリアル（No. ' + formalSerial.trim() + '）と製作年月（' + prodYearMonth.trim() + '）が原寸データに刻印されます。'
+              : '※見本の番号（' + STAMP_SAMPLE_SERIAL + '）と年月（' + STAMP_SAMPLE_YM + '）はイメージです。正式な連番と製作年月は毎月末の締切後に確定して印字します。'}
+          </p>
+        </div>
+      ) : (
+        <p className="text-[10px] text-neutral-500">刻印を入れず、全面に色・柄のみでお仕立てします。</p>
+      )}
+    </div>
   );
 
   const renderModeAndPresets = (compact: boolean) => (
@@ -1935,11 +1820,8 @@ export default function ObiagePage() {
             onClick={() => {
               handleUpdateEditorState((p) => {
                 let nextMm = p.primaryMm;
-                if (opt.value === 'houndstooth' && p.patternType !== 'houndstooth') {
-                  nextMm = OBIAGE_DEFAULT_HOUNDSTOOTH_MM;
-                } else if (opt.value !== 'houndstooth' && p.primaryMm < 1) {
-                  nextMm = 4;
-                }
+                if (opt.value === 'houndstooth' && p.patternType !== 'houndstooth') nextMm = OBIAGE_DEFAULT_HOUNDSTOOTH_MM;
+                else if (opt.value !== 'houndstooth' && p.primaryMm < 1) nextMm = 4;
                 return { ...p, patternType: opt.value, primaryMm: nextMm };
               });
               if (opt.value === 'plain') setOpenPaletteFor('bg');
@@ -1979,37 +1861,16 @@ export default function ObiagePage() {
           <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums">REPEAT {fmtMm(activeEditorOutput.tileSizeMm)}mm</span>
         </div>
         {isHoundstooth ? (
-          <HoundstoothScaleSlider
-            value={activeEditorState.primaryMm}
-            onChange={(v) => handleUpdateEditorState((p) => ({ ...p, primaryMm: v }))}
-          />
+          <HoundstoothScaleSlider value={activeEditorState.primaryMm} onChange={(v) => handleUpdateEditorState((p) => ({ ...p, primaryMm: v }))} />
         ) : (
           <React.Fragment>
             <StepperSlider
-              label={
-                activeEditorState.patternType === 'dot'
-                  ? '水玉の直径'
-                  : isChecker
-                    ? '1マスの大きさ'
-                    : '線の太さ'
-              }
-              value={activeEditorState.primaryMm}
-              unit={activeEditorState.patternType === 'dot' ? '×2' : ''}
-              min={1}
-              max={activeEditorState.patternType === 'dot' ? 30 : isChecker ? 60 : 40}
-              step={isChecker ? 0.5 : 1}
-              onChange={(v) => handleUpdateEditorState((p) => ({ ...p, primaryMm: v }))}
+              label={activeEditorState.patternType === 'dot' ? '水玉の直径' : isChecker ? '1マスの大きさ' : '線の太さ'}
+              value={activeEditorState.primaryMm} unit={activeEditorState.patternType === 'dot' ? '×2' : ''}
+              min={1} max={activeEditorState.patternType === 'dot' ? 30 : isChecker ? 60 : 40}
+              step={isChecker ? 0.5 : 1} onChange={(v) => handleUpdateEditorState((p) => ({ ...p, primaryMm: v }))}
             />
-            {!isChecker && (
-              <StepperSlider
-                label="間隔（余白）"
-                value={activeEditorState.secondaryMm}
-                unit=""
-                min={0}
-                max={60}
-                onChange={(v) => handleUpdateEditorState((p) => ({ ...p, secondaryMm: v }))}
-              />
-            )}
+            {!isChecker && <StepperSlider label="間隔（余白）" value={activeEditorState.secondaryMm} unit="" min={0} max={60} onChange={(v) => handleUpdateEditorState((p) => ({ ...p, secondaryMm: v }))} />}
           </React.Fragment>
         )}
       </div>
@@ -2041,7 +1902,6 @@ export default function ObiagePage() {
         </button>
       );
     };
-
     return (
       <div className="space-y-2.5">
         <div className="flex justify-between items-baseline">
@@ -2062,14 +1922,7 @@ export default function ObiagePage() {
                 <button type="button" onClick={() => setDesktopPaletteOpen(false)} className="font-mono text-[10px] text-neutral-500 hover:text-neutral-950">完了 ×</button>
               </div>
             )}
-            <SpecimenColorGrid
-              selectedHex={selectedHex}
-              onSelect={handleSelectColor}
-              query={colorQuery} onQueryChange={setColorQuery}
-              family={colorFamily} onFamilyChange={setColorFamily}
-              recentColors={recentColors}
-              compact={isMobile}
-            />
+            <SpecimenColorGrid selectedHex={selectedHex} onSelect={handleSelectColor} query={colorQuery} onQueryChange={setColorQuery} family={colorFamily} onFamilyChange={setColorFamily} recentColors={recentColors} compact={isMobile} />
           </div>
         )}
       </div>
@@ -2087,102 +1940,13 @@ export default function ObiagePage() {
           <span className="font-mono text-[9.5px] text-neutral-400 tabular-nums">{serialNumber}</span>
         </div>
       </div>
-
       <div>
-        <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（落款プレートに刻印されます）</label>
+        <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（落款プレートに印字）</label>
         <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => setTitle(e.target.value)} placeholder="例：漆黒小千鳥の帯揚げ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
       </div>
 
-      {/* 落款プレート刻印（あり／なし切替・配色・配置・作品名ライブプレビュー） */}
-      <div className="border border-neutral-200 bg-white p-3 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[11px] font-medium text-neutral-900 truncate">落款プレート刻印</span>
-            <span className="shrink-0 bg-neutral-100 border border-neutral-200 px-1.5 py-px font-mono text-[8.5px] text-neutral-600">無料</span>
-          </div>
-          <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200 shrink-0">
-            <button
-              type="button"
-              aria-pressed={stampEnabled}
-              onClick={() => { setStampEnabled(true); setSubmitResult(null); }}
-              className={'px-2.5 py-1 text-[10px] transition-colors ' + (stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600 hover:text-neutral-950')}
-            >
-              刻印あり
-            </button>
-            <button
-              type="button"
-              aria-pressed={!stampEnabled}
-              onClick={() => { setStampEnabled(false); setSubmitResult(null); }}
-              className={'px-2.5 py-1 text-[10px] transition-colors ' + (!stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600 hover:text-neutral-950')}
-            >
-              なし
-            </button>
-          </div>
-        </div>
-
-        {stampEnabled ? (
-          <React.Fragment>
-            <p className="text-[10px] text-neutral-500 leading-relaxed">
-              着用時に帯の中へ隠れる端（短辺から約{DEFAULT_STAMP_MARGIN_END_CM}cm内側）に、作品名とシリアル番号を直接プリントします。
-            </p>
-
-            <div className="flex flex-wrap gap-1.5 items-center justify-between">
-              <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200">
-                {(['light', 'dark', 'auto'] as const).map((themeKey) => (
-                  <button
-                    key={themeKey}
-                    type="button"
-                    onClick={() => { setStampTheme(themeKey); setSubmitResult(null); }}
-                    className={'px-2 py-1 text-[9.5px] ' + (stampTheme === themeKey ? 'bg-white text-neutral-950 font-medium border border-neutral-200' : 'text-neutral-500 hover:text-neutral-950')}
-                  >
-                    {STAMP_THEME_LABELS[themeKey]}
-                  </button>
-                ))}
-              </div>
-              <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200">
-                <button
-                  type="button"
-                  onClick={() => { setStampPosition('bottom'); setSubmitResult(null); }}
-                  className={'px-2 py-1 text-[9.5px] ' + (stampPosition === 'bottom' ? 'bg-white text-neutral-950 font-medium border border-neutral-200' : 'text-neutral-500 hover:text-neutral-950')}
-                >
-                  {mode === 'tricolor' ? '端B側（下）' : '下端側'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setStampPosition('top'); setSubmitResult(null); }}
-                  className={'px-2 py-1 text-[9.5px] ' + (stampPosition === 'top' ? 'bg-white text-neutral-950 font-medium border border-neutral-200' : 'text-neutral-500 hover:text-neutral-950')}
-                >
-                  {mode === 'tricolor' ? '端A側（上）' : '上端側'}
-                </button>
-              </div>
-            </div>
-
-            {stampPreviewUrl && (
-              <div className="space-y-1">
-                <div className="p-2.5 border border-neutral-200 flex items-center justify-center" style={{ backgroundColor: stampTargetBandBg }}>
-                  <img
-                    src={stampPreviewUrl}
-                    alt="落款プレート刻印プレビュー"
-                    className="w-full max-w-[320px] h-auto block"
-                  />
-                </div>
-                <div className="flex flex-wrap justify-between gap-1 text-[9.5px] text-neutral-500">
-                  <span>
-                    実寸 約{DEFAULT_STAMP_WIDTH_CM}×{DEFAULT_STAMP_HEIGHT_CM}cm／{stampPositionLabel}
-                  </span>
-                  {!formalSerial.trim() && (
-                    <span>※番号・年月は見本（締切後に正式採番）</span>
-                  )}
-                </div>
-              </div>
-            )}
-          </React.Fragment>
-        ) : (
-          <p className="text-[10px] text-neutral-500">
-            落款プレートを印字せず、柄のみで仕上げます。
-          </p>
-        )}
-      </div>
+      {/* 落款プレート刻印（あり/なし切替・作品名プレビュー） */}
+      {renderStampSection()}
 
       <div>
         <label htmlFor={idPrefix + '-memo'} className="block font-mono text-[9px] text-neutral-400 mb-1">NOTE / ご希望メモ（任意）</label>
@@ -2203,10 +1967,8 @@ export default function ObiagePage() {
         <button type="button" onClick={handleCopySpec} className="border border-neutral-300 bg-white py-2 text-[11px] hover:border-neutral-950">{copyFeedback === 'copied' ? 'コピー完了' : copyFeedback === 'error' ? 'コピー失敗' : '仕様をコピー'}</button>
         <button type="button" onClick={handleDownloadPreviewPng} disabled={isExporting || missingImages.length > 0} className="border border-neutral-300 bg-white py-2 text-[11px] hover:border-neutral-950 disabled:opacity-40">{isExporting ? '作成中...' : 'プレビュー保存'}</button>
       </div>
-
-      {/* 工場・PC向け 原寸プリント出力 */}
       <div className="border-t border-neutral-200 pt-3 space-y-2">
-        <div className="flex flex-wrap justify-between items-baseline gap-1">
+        <div className="flex justify-between items-baseline">
           <span className="font-mono text-[9.5px] text-neutral-500">PRINT DATA / {printDims.widthCm}×{printDims.heightCm}cm・{printDims.dpi}dpi 縦長</span>
           <span className="font-mono text-[9px] text-neutral-400 tabular-nums">{printDims.widthPx}×{printDims.heightPx}px</span>
         </div>
@@ -2214,11 +1976,6 @@ export default function ObiagePage() {
           <button type="button" onClick={handleExportPrintPng} disabled={isPrinting} className="border border-neutral-950 bg-white py-2 text-[10.5px] font-medium text-neutral-950 hover:bg-neutral-50 disabled:opacity-40">{isPrinting ? '出力中...' : '原寸PNG（PC推奨）'}</button>
           <button type="button" onClick={handleExportPrintSvg} className="border border-neutral-300 bg-white py-2 text-[10.5px] text-neutral-800 hover:border-neutral-950">原寸SVG（軽量）</button>
         </div>
-        <p className="text-[9.5px] text-neutral-400">
-          {stampEnabled
-            ? '落款刻印: あり（正式シリアル・製作年月の入力は工場PC用 ?print=1 バーから行えます）'
-            : '落款刻印: なし'}
-        </p>
         {printMessage && <p className={'text-[10.5px] ' + (printMessage.kind === 'ok' ? 'text-neutral-700' : 'text-red-700')}>{printMessage.text}</p>}
       </div>
       <p className="text-[10px] text-neutral-400">※モニター環境により実物と色味が異なって見える場合があります。</p>
@@ -2236,151 +1993,74 @@ export default function ObiagePage() {
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
       <LabHeader subtitle="帯揚げ（40:100:40）× 伝統色114色 × 幾何学7柄" />
 
-      {/* 工場PC用 ?print=1 出力バー（正式シリアル番号・製作年月・刻印切替・ライブ確認） */}
+      {/* 工場PC用プリント出力バー（?print=1） */}
       {isPrintMode && (
-        <div className="shrink-0 border-b border-neutral-800 bg-neutral-950 text-white px-4 py-3 space-y-2.5 text-[11px]">
+        <div className="shrink-0 border-b border-neutral-950 bg-neutral-950 text-white px-4 py-3 text-[11px] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[10px] tracking-[0.1em] bg-white/15 px-2 py-0.5">FACTORY PRINT</span>
-              <span>
-                {printDims.widthCm}×{printDims.heightCm}cm / {printDims.dpi}dpi 縦長（{printDims.widthPx}×{printDims.heightPx}px）
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setStampEnabled((v) => !v)}
-                className={'px-2.5 py-1 text-[10.5px] border ' + (stampEnabled ? 'border-white bg-white text-neutral-950 font-medium' : 'border-white/50 text-white/80')}
-              >
-                {stampEnabled ? '刻印: あり' : '刻印: なし'}
-              </button>
-              <button type="button" onClick={handleExportPrintPng} disabled={isPrinting} className="bg-white text-neutral-950 px-3 py-1 font-semibold disabled:opacity-50">
-                {isPrinting ? '出力中...' : '原寸PNG出力'}
-              </button>
-              <button type="button" onClick={handleExportPrintSvg} className="border border-white/60 px-3 py-1 hover:bg-white/10">
-                原寸SVG出力
-              </button>
+            <span className="font-medium">
+              工場プリント出力モード（?print=1）：{printDims.widthCm}×{printDims.heightCm}cm / {printDims.dpi}dpi 縦長（{printDims.widthPx}×{printDims.heightPx}px）
+            </span>
+            <div className="flex gap-2">
+              <button type="button" onClick={handleExportPrintPng} disabled={isPrinting} className="bg-white text-neutral-950 px-3 py-1 font-medium disabled:opacity-50">{isPrinting ? '出力中...' : '原寸PNG出力'}</button>
+              <button type="button" onClick={handleExportPrintSvg} className="border border-white/60 px-3 py-1 hover:border-white">原寸SVG出力</button>
             </div>
           </div>
 
-          {stampEnabled && (
-            <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-white/15">
-              <div className="space-y-1">
-                <label htmlFor="factory-formal-serial-obiage" className="block font-mono text-[9.5px] text-neutral-300">
-                  正式シリアル番号（例: 202701-001）
-                </label>
-                <div className="flex items-center gap-1">
-                  <input
-                    id="factory-formal-serial-obiage"
-                    type="text"
-                    value={formalSerial}
-                    onChange={(e) => setFormalSerial(e.target.value)}
-                    placeholder={serialNumber || SAMPLE_FORMAL_SERIAL}
-                    className="w-[155px] border border-white/40 bg-neutral-900 px-2 py-1 font-mono text-[12px] text-white placeholder:text-neutral-500 focus:border-white focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setFormalSerial((prev) => incrementFormalSerial(prev))}
-                    title="連番を+1"
-                    className="px-2 py-1 border border-white/40 bg-neutral-800 font-mono text-[11px] hover:bg-neutral-700"
-                  >
-                    +1
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="factory-prod-ym-obiage" className="block font-mono text-[9.5px] text-neutral-300">
-                  製作年月（空欄で非表示）
-                </label>
-                <div className="flex items-center gap-1">
-                  <input
-                    id="factory-prod-ym-obiage"
-                    type="text"
-                    value={prodYearMonth}
-                    onChange={(e) => setProdYearMonth(e.target.value)}
-                    placeholder="2027.02"
-                    className="w-[96px] border border-white/40 bg-neutral-900 px-2 py-1 font-mono text-[12px] text-white placeholder:text-neutral-500 focus:border-white focus:outline-none"
-                  />
-                  {PROD_YEAR_MONTH_PRESETS.map((ym) => (
-                    <button
-                      key={ym}
-                      type="button"
-                      onClick={() => setProdYearMonth(ym)}
-                      className={'px-1.5 py-1 border font-mono text-[9.5px] ' + (prodYearMonth === ym ? 'border-white bg-white text-neutral-950 font-semibold' : 'border-white/35 text-neutral-300 hover:border-white')}
-                    >
-                      {ym}
-                    </button>
-                  ))}
-                  {prodYearMonth && (
-                    <button
-                      type="button"
-                      onClick={() => setProdYearMonth('')}
-                      className="px-1.5 py-1 border border-white/35 text-[9.5px] text-neutral-300 hover:border-white"
-                    >
-                      消去
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="factory-title-obiage" className="block font-mono text-[9.5px] text-neutral-300">
-                  刻印する作品名
-                </label>
-                <input
-                  id="factory-title-obiage"
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="w-[180px] sm:w-[210px] border border-white/40 bg-neutral-900 px-2 py-1 text-[12px] text-white focus:border-white focus:outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <span className="block font-mono text-[9.5px] text-neutral-300">配色・端</span>
-                <div className="flex items-center gap-1">
-                  {(['light', 'dark', 'auto'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setStampTheme(t)}
-                      className={'px-1.5 py-1 border text-[9.5px] ' + (stampTheme === t ? 'border-white bg-white text-neutral-950 font-semibold' : 'border-white/35 text-neutral-300')}
-                    >
-                      {t === 'light' ? '白地' : t === 'dark' ? '墨地' : '自動'}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setStampPosition((p) => (p === 'bottom' ? 'top' : 'bottom'))}
-                    className="px-1.5 py-1 border border-white/35 text-[9.5px] text-neutral-200 hover:border-white"
-                  >
-                    {stampPositionLabel}
-                  </button>
-                </div>
-              </div>
-
-              {stampPreviewUrl && (
-                <div className="ml-auto flex items-center gap-2">
-                  <img
-                    src={stampPreviewUrl}
-                    alt="工場出力用 落款プレート確認"
-                    className="h-[40px] w-auto block border border-white/30"
-                  />
-                </div>
-              )}
+          <div className="flex flex-wrap items-end gap-2.5 border-t border-white/15 pt-2.5">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="factory-obiage-serial" className="font-mono text-[9px] text-neutral-300">正式シリアル番号（例: 202701-001）</label>
+              <input id="factory-obiage-serial" type="text" value={formalSerial} onChange={(e) => setFormalSerial(e.target.value)} placeholder="202701-001" className="w-40 bg-white text-neutral-950 px-2.5 py-1 text-[11.5px] font-mono border border-neutral-300 focus:outline-none" />
             </div>
-          )}
 
-          {printMessage && (
-            <p className={'text-[10.5px] ' + (printMessage.kind === 'ok' ? 'text-neutral-200' : 'text-red-300')}>
-              {printMessage.text}
+            <div className="flex flex-col gap-1">
+              <label htmlFor="factory-obiage-ym" className="font-mono text-[9px] text-neutral-300">製作年月（例: 2027.02）</label>
+              <div className="flex items-center gap-1">
+                <input id="factory-obiage-ym" type="text" value={prodYearMonth} onChange={(e) => setProdYearMonth(e.target.value)} placeholder="2027.02" className="w-24 bg-white text-neutral-950 px-2.5 py-1 text-[11.5px] font-mono border border-neutral-300 focus:outline-none" />
+                {STAMP_YM_QUICK_CHOICES.map((ym) => (
+                  <button key={ym} type="button" onClick={() => setProdYearMonth(ym)} className={'px-1.5 py-1 font-mono text-[9.5px] border ' + (prodYearMonth.trim() === ym ? 'bg-white text-neutral-950 border-white font-semibold' : 'border-white/35 text-neutral-200 hover:border-white')}>
+                    {ym}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <span className="font-mono text-[9px] text-neutral-300">落款プレート設定</span>
+              <div className="flex flex-wrap gap-1">
+                <button type="button" onClick={() => setStampEnabled((v) => !v)} className={'px-2 py-1 text-[10px] border ' + (stampEnabled ? 'bg-white text-neutral-950 border-white font-medium' : 'border-white/40 text-neutral-300')}>
+                  {stampEnabled ? '刻印ON' : '刻印OFF'}
+                </button>
+                {stampEnabled && STAMP_THEME_OPTIONS.map((opt) => (
+                  <button key={opt.value} type="button" onClick={() => setStampTheme(opt.value)} className={'px-1.5 py-1 text-[10px] border ' + (stampTheme === opt.value ? 'bg-white text-neutral-950 border-white font-medium' : 'border-white/35 text-neutral-200')}>
+                    {opt.shortLabel}
+                  </button>
+                ))}
+                {stampEnabled && (
+                  <button type="button" onClick={() => setStampPosition((p) => (p === 'bottom' ? 'top' : 'bottom'))} className="px-1.5 py-1 text-[10px] border border-white/40 text-neutral-200 hover:border-white">
+                    {mode === 'tricolor' ? (stampPosition === 'bottom' ? '端B側' : '端A側') : (stampPosition === 'bottom' ? '下端側' : '上端側')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {stampEnabled && stampPreviewUrl && (
+              <div className="ml-auto bg-white/10 p-1 border border-white/20">
+                <img src={stampPreviewUrl} alt="刻印プレート確認用プレビュー" className="h-9 w-auto block" />
+              </div>
+            )}
+          </div>
+
+          {stampEnabled && (!formalSerial.trim() || !prodYearMonth.trim()) && (
+            <p className="text-[10px] text-amber-300">
+              {!formalSerial.trim() && !prodYearMonth.trim()
+                ? '※正式シリアル未入力のため仮ID（' + (serialNumber || 'IRO-OBG') + '）で出力され、製作年月が空欄のため日付は省略されます。'
+                : !formalSerial.trim()
+                  ? '※正式シリアル未入力のため仮ID（' + (serialNumber || 'IRO-OBG') + '）で出力されます。'
+                  : '※製作年月が空欄のため、プレート下段の日付は省略（NIIGATA, JAPAN のみ）されます。'}
             </p>
           )}
-          {!formalSerial.trim() && stampEnabled && (
-            <p className="text-[10px] text-neutral-400">
-              ※正式シリアル番号が未入力のまま出力すると、注文照合ID（{serialNumber || SAMPLE_FORMAL_SERIAL}）が刻印されます。
-            </p>
+          {printMessage && (
+            <p className={'text-[10.5px] ' + (printMessage.kind === 'ok' ? 'text-emerald-300' : 'text-red-300')}>{printMessage.text}</p>
           )}
         </div>
       )}
@@ -2413,19 +2093,14 @@ export default function ObiagePage() {
                 layers={renderLayers} groups={groups} maskImages={maskImages} tileMipCache={tileMipCache}
                 shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
                 isolateGroupId={isAdjustOpen && adjustSubTab === 'mesh' && isolateActive ? activeGroupId : null}
-                showMeshOverlay={isMeshOverlayActive}
-                handleEditZoomOut={isHandleEditZoomOut}
-                showFrameGuide={isFrameGuideActive}
-                activeGroupId={activeGroupId} onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
+                showMeshOverlay={isMeshOverlayActive} handleEditZoomOut={isHandleEditZoomOut}
+                showFrameGuide={isFrameGuideActive} activeGroupId={activeGroupId}
+                onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
                 stageView={stageView} maxRenderSize={900} onImageError={markImageFailed}
               />
             </div>
 
-            {missingImages.length > 0 && (
-              <div className="border-t border-red-200 bg-white px-3 py-1.5 text-[10.5px] text-red-700">
-                画像読み込み失敗：{missingImages.join(', ')}
-              </div>
-            )}
+            {missingImages.length > 0 && <div className="border-t border-red-200 bg-white px-3 py-1.5 text-[10.5px] text-red-700">画像読み込み失敗：{missingImages.join(', ')}</div>}
 
             <div className="h-9 border-y lg:border-b-0 border-neutral-200 bg-neutral-50/70 px-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -2445,9 +2120,7 @@ export default function ObiagePage() {
                   </button>
                 )}
                 {!isAdjustOpen && (
-                  <button type="button" onClick={() => setMobilePreviewMode((m) => (m === 'auto' ? 'large' : 'auto'))} className="lg:hidden font-mono text-[9.5px] border border-neutral-300 bg-white px-1.5 py-0.5 text-neutral-700">
-                    {mobilePreviewMode === 'large' ? '標準' : '大画面'}
-                  </button>
+                  <button type="button" onClick={() => setMobilePreviewMode((m) => (m === 'auto' ? 'large' : 'auto'))} className="lg:hidden font-mono text-[9.5px] border border-neutral-300 bg-white px-1.5 py-0.5 text-neutral-700">{mobilePreviewMode === 'large' ? '標準' : '大画面'}</button>
                 )}
                 <button type="button" onClick={() => setShadingMode((m) => (m === 'weak' ? 'strong' : m === 'strong' ? 'none' : 'weak'))} className="lg:hidden font-mono text-[9.5px] text-neutral-600">陰影:{shadingMode === 'none' ? 'なし' : shadingMode === 'weak' ? '弱' : '強'}</button>
                 <button type="button" onClick={() => setIsZoomModalOpen(true)} className="font-mono text-[9.5px] text-neutral-700 underline underline-offset-2">拡大</button>
@@ -2463,35 +2136,25 @@ export default function ObiagePage() {
         </div>
 
         <div className="lg:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-3">
-          {isAdjustOpen ? (
-            renderAdjustPanel()
-          ) : (
+          {isAdjustOpen ? renderAdjustPanel() : (
             <React.Fragment>
               {syncNotice && mobileTab !== 'order' && (
                 <div className="mb-3 border border-neutral-300 bg-neutral-50 px-2.5 py-1.5 text-[10.5px] text-neutral-700 flex items-center justify-between gap-2">
-                  <span>{syncNotice}</span>
-                  <button type="button" onClick={() => setSyncNotice(null)} className="text-neutral-400">×</button>
+                  <span>{syncNotice}</span><button type="button" onClick={() => setSyncNotice(null)} className="text-neutral-400">×</button>
                 </div>
               )}
               {mobileTab === 'preview' && (
                 <div className="space-y-4">
                   {renderModeAndPresets(true)}
                   {mode === 'tricolor' && <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={activeZone} onSelectZone={(z) => { handleSelectZone(z); setMobileTab('pattern'); }} onRotate={handleRotateBlocks} compact />}
+                  <button type="button" onClick={() => setMobileTab('order')} className="w-full border border-neutral-200 bg-neutral-50 px-3 py-2 text-left text-[10.5px] flex items-center justify-between gap-2">
+                    <span className="text-neutral-700">落款プレート刻印：<strong>{stampEnabled ? 'あり（' + stampThemeLabel + '・' + stampPosLabel + '）' : 'なし'}</strong></span>
+                    <span className="text-neutral-500 underline shrink-0">確認・変更 →</span>
+                  </button>
                 </div>
               )}
-              {mobileTab === 'pattern' && (
-                <div className="space-y-3.5">
-                  {renderZoneSelector()}
-                  {renderPatternChoices()}
-                  {renderSizeControls()}
-                </div>
-              )}
-              {mobileTab === 'color' && (
-                <div className="space-y-3">
-                  {renderZoneSelector()}
-                  {renderColorSection(true)}
-                </div>
-              )}
+              {mobileTab === 'pattern' && <div className="space-y-3.5">{renderZoneSelector()}{renderPatternChoices()}{renderSizeControls()}</div>}
+              {mobileTab === 'color' && <div className="space-y-3">{renderZoneSelector()}{renderColorSection(true)}</div>}
               {mobileTab === 'order' && renderOrderSection('m', true)}
             </React.Fragment>
           )}
@@ -2501,17 +2164,13 @@ export default function ObiagePage() {
           {isAdjustOpen && renderAdjustPanel()}
           {syncNotice && (
             <div className="border border-neutral-300 bg-white px-3.5 py-2 text-[11px] text-neutral-700 flex items-center justify-between gap-2">
-              <span>{syncNotice}</span>
-              <button type="button" onClick={() => setSyncNotice(null)} className="text-neutral-400 hover:text-neutral-950">×</button>
+              <span>{syncNotice}</span><button type="button" onClick={() => setSyncNotice(null)} className="text-neutral-400 hover:text-neutral-950">×</button>
             </div>
           )}
           {renderModeAndPresets(false)}
           <div className="bg-white border border-neutral-200 divide-y divide-neutral-200 text-left">
             {mode === 'tricolor' && <section className="p-5">{renderZoneSelector()}</section>}
-            <section className="p-5 space-y-4">
-              {renderPatternChoices()}
-              {renderSizeControls()}
-            </section>
+            <section className="p-5 space-y-4">{renderPatternChoices()}{renderSizeControls()}</section>
             <section className="p-5">{renderColorSection(false)}</section>
             <section className="p-5 bg-neutral-50/40">{renderOrderSection('d', false)}</section>
           </div>
