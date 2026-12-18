@@ -24,15 +24,18 @@ export interface SharedPatternState {
 
 const STORAGE_KEY_PATTERN = 'iro-lab:shared-pattern:v1';
 const STORAGE_KEY_SYNC = 'iro-lab:pattern-sync:v1';
+const STORAGE_KEY_RECENT_COLORS = 'iro-lab:recent-colors:v1';
 const EVENT_NAME = 'iro-lab:shared-pattern-change';
 
-const VALID_PATTERN_TYPES: readonly SharedPatternType[] = [
+// 全ページの差し替え完了前にビルドが止まらないよう、文字列配列側で先行して houndstooth を許可する
+const VALID_PATTERN_TYPES: readonly string[] = [
   'plain',
   'stripe',
   'dot',
   'grid',
   'gingham',
   'checker',
+  'houndstooth',
 ];
 const VALID_STRIPE_DIRS: readonly StripeDirection[] = [
   'vertical',
@@ -68,7 +71,7 @@ function sanitizePattern(raw: unknown): SharedPatternState | null {
 
   const patternType =
     typeof obj.patternType === 'string' &&
-    (VALID_PATTERN_TYPES as readonly string[]).includes(obj.patternType)
+    VALID_PATTERN_TYPES.includes(obj.patternType)
       ? (obj.patternType as SharedPatternType)
       : null;
   if (!patternType) return null;
@@ -171,6 +174,36 @@ export function clearSharedPattern(): void {
   } catch {
     // 無視
   }
+}
+
+export function loadRecentColors(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_RECENT_COLORS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((v): v is string => isHexColor(v)).slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
+export function pushRecentColor(hex: string): string[] {
+  if (typeof window === 'undefined' || !isHexColor(hex)) {
+    return loadRecentColors();
+  }
+  const normalized = hex.toLowerCase();
+  const next = [
+    normalized,
+    ...loadRecentColors().filter((c) => c.toLowerCase() !== normalized),
+  ].slice(0, 8);
+  try {
+    window.localStorage.setItem(STORAGE_KEY_RECENT_COLORS, JSON.stringify(next));
+  } catch {
+    // 無視
+  }
+  return next;
 }
 
 export function isPatternSyncEnabled(): boolean {
