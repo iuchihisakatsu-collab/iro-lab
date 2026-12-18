@@ -93,7 +93,8 @@ function sanitizePattern(raw: unknown): SharedPatternState | null {
     ? obj.patternColor
     : '#163b5c';
 
-  const primaryMm = clampNumber(obj.primaryMm, 1, 120, 6);
+  // 極小千鳥（1リピート 1mm・遠目は無地風）まで扱えるよう下限を 0.5 に緩和
+  const primaryMm = clampNumber(obj.primaryMm, 0.5, 120, 6);
   const secondaryMm = clampNumber(obj.secondaryMm, 0, 60, 8);
 
   const sourceItem =
@@ -153,7 +154,7 @@ export function saveSharedPattern(
     patternColor: isHexColor(pattern.patternColor)
       ? pattern.patternColor
       : '#163b5c',
-    primaryMm: clampNumber(pattern.primaryMm, 1, 120, 6),
+    primaryMm: clampNumber(pattern.primaryMm, 0.5, 120, 6),
     secondaryMm: clampNumber(pattern.secondaryMm, 0, 60, 8),
     sourceItem: sourceItem ?? pattern.sourceItem,
     updatedAt: Date.now(),
