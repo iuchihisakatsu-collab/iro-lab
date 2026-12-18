@@ -9,7 +9,9 @@ import { getColorByHex, isLightColor } from '../lib/colors';
 import { processMakeshopOrder } from '../lib/orders/makeshop';
 import {
   isPatternSyncEnabled,
+  loadRecentColors,
   loadSharedPattern,
+  pushRecentColor,
   saveSharedPattern,
 } from '../lib/sharedPattern';
 import type { SharedPatternState, SharedPatternType } from '../lib/sharedPattern';
@@ -22,9 +24,14 @@ import {
 import type { PatternTileInfo } from '../lib/printExport';
 import type { DotLayout, StripeDirection } from '../utils/geometricPatterns';
 
+type ExtendedPatternType = SharedPatternType | 'houndstooth';
+interface ExtendedPatternState extends Omit<SharedPatternState, 'patternType'> {
+  patternType: ExtendedPatternType;
+}
+
 type HaneriLayerId = 'haneri01' | 'haneri02' | 'haneri03';
 type ShadingMode = 'none' | 'weak' | 'strong';
-type MobileTabId = 'preview' | 'pattern' | 'size' | 'color' | 'order';
+type MobileTabId = 'preview' | 'pattern' | 'color' | 'order';
 type ColorFamily = 'all' | 'red' | 'yellow' | 'green' | 'blue' | 'purple' | 'mono';
 
 interface HaneriLayerSpec {
@@ -51,11 +58,11 @@ interface HaneriPreset {
   suggestedTitle: string;
   swatchA: string;
   swatchB: string;
-  pattern: SharedPatternState;
+  pattern: ExtendedPatternState;
 }
 
 interface SpecTokenPayload {
-  p: SharedPatternState;
+  p: ExtendedPatternState;
   t?: string;
   id?: string;
 }
@@ -106,28 +113,48 @@ const HANERI_LOGICAL_WIDTH_MM = 320;
 const TILE_CANVAS_SIZE = 384;
 const QUICK_ROT_DEGREES: number[] = [-90, 0, 90, 180];
 
+const QUICK_CLASSIC_HEXES: Array<{ label: string; hex: string }> = [
+  { label: '生成', hex: '#f6f5ec' },
+  { label: '白練', hex: '#f3f3f2' },
+  { label: '漆黒', hex: '#17161a' },
+  { label: '藍色', hex: '#163b5c' },
+  { label: '紺', hex: '#223a70' },
+  { label: '臙脂', hex: '#b94047' },
+  { label: '青磁', hex: '#7ebea5' },
+  { label: '山吹', hex: '#e6b422' },
+  { label: '鴇', hex: '#f4b3c2' },
+];
+
+const HOUNDSTOOTH_QUICK_MM: Array<{ label: string; mm: number }> = [
+  { label: '小 8mm', mm: 8 },
+  { label: '中 20mm', mm: 20 },
+  { label: '大 45mm', mm: 45 },
+];
+
 const SHADING_OPACITY: Record<ShadingMode, number> = {
   none: 0,
   weak: 0.55,
   strong: 0.95,
 };
 
-const PATTERN_OPTIONS: Array<{ value: SharedPatternType; label: string }> = [
+const PATTERN_OPTIONS: Array<{ value: ExtendedPatternType; label: string }> = [
   { value: 'plain', label: '無地' },
   { value: 'stripe', label: '縞' },
   { value: 'dot', label: '水玉' },
   { value: 'grid', label: '格子' },
   { value: 'gingham', label: 'ギンガム' },
   { value: 'checker', label: '市松' },
+  { value: 'houndstooth', label: '千鳥格子' },
 ];
 
-const PATTERN_LABELS: Record<SharedPatternType, string> = {
+const PATTERN_LABELS: Record<ExtendedPatternType, string> = {
   plain: '無地',
   stripe: '縞',
   dot: '水玉',
   grid: '格子',
   gingham: 'ギンガム',
   checker: '市松',
+  houndstooth: '千鳥格子',
 };
 
 const COLOR_FAMILIES: Array<{ id: ColorFamily; label: string }> = [
@@ -140,7 +167,7 @@ const COLOR_FAMILIES: Array<{ id: ColorFamily; label: string }> = [
   { id: 'mono', label: '無彩' },
 ];
 
-const DEFAULT_PATTERN_STATE: SharedPatternState = {
+const DEFAULT_PATTERN_STATE: ExtendedPatternState = {
   patternType: 'checker',
   stripeDir: 'vertical',
   dotLayout: 'staggered',
@@ -151,6 +178,38 @@ const DEFAULT_PATTERN_STATE: SharedPatternState = {
 };
 
 const HANERI_PRESETS: HaneriPreset[] = [
+  {
+    id: 'houndstooth-sumi',
+    label: '千鳥（生成×漆黒）',
+    suggestedTitle: '漆黒の千鳥格子半襟',
+    swatchA: '#f6f5ec',
+    swatchB: '#17161a',
+    pattern: {
+      patternType: 'houndstooth',
+      stripeDir: 'vertical',
+      dotLayout: 'staggered',
+      bgColor: '#f6f5ec',
+      patternColor: '#17161a',
+      primaryMm: 15,
+      secondaryMm: 10,
+    },
+  },
+  {
+    id: 'houndstooth-ai',
+    label: '大千鳥（白練×藍）',
+    suggestedTitle: '藍色の大千鳥半襟',
+    swatchA: '#f3f3f2',
+    swatchB: '#163b5c',
+    pattern: {
+      patternType: 'houndstooth',
+      stripeDir: 'vertical',
+      dotLayout: 'staggered',
+      bgColor: '#f3f3f2',
+      patternColor: '#163b5c',
+      primaryMm: 36,
+      secondaryMm: 10,
+    },
+  },
   {
     id: 'plain-shironeri',
     label: '白練 無地',
@@ -327,19 +386,20 @@ function pickRandomDistinctHexes(count: number): string[] {
   return Array.from({ length: count }, (_, k) => copy[k % copy.length]);
 }
 
-function sanitizeSharedState(
+function sanitizeExtendedState(
   raw: unknown,
-  fallback: SharedPatternState
-): SharedPatternState {
+  fallback: ExtendedPatternState
+): ExtendedPatternState {
   if (!raw || typeof raw !== 'object') return { ...fallback };
   const o = raw as Record<string, unknown>;
-  const types: SharedPatternType[] = [
+  const types: ExtendedPatternType[] = [
     'plain',
     'stripe',
     'dot',
     'grid',
     'gingham',
     'checker',
+    'houndstooth',
   ];
   const dirs: StripeDirection[] = ['vertical', 'horizontal', 'diagonal'];
   const layouts: DotLayout[] = ['staggered', 'grid'];
@@ -353,8 +413,8 @@ function sanitizeSharedState(
   return {
     patternType:
       typeof o.patternType === 'string' &&
-      types.includes(o.patternType as SharedPatternType)
-        ? (o.patternType as SharedPatternType)
+      types.includes(o.patternType as ExtendedPatternType)
+        ? (o.patternType as ExtendedPatternType)
         : fallback.patternType,
     stripeDir:
       typeof o.stripeDir === 'string' &&
@@ -368,7 +428,7 @@ function sanitizeSharedState(
         : fallback.dotLayout,
     bgColor: isHex(o.bgColor) ? o.bgColor : fallback.bgColor,
     patternColor: isHex(o.patternColor) ? o.patternColor : fallback.patternColor,
-    primaryMm: num(o.primaryMm, 1, 60, fallback.primaryMm),
+    primaryMm: num(o.primaryMm, 1, 120, fallback.primaryMm),
     secondaryMm: num(o.secondaryMm, 0, 60, fallback.secondaryMm),
   };
 }
@@ -397,7 +457,7 @@ function decodeSpecToken(token: string): SpecTokenPayload | null {
     >;
     if (!o || typeof o !== 'object') return null;
     return {
-      p: sanitizeSharedState(o.p, DEFAULT_PATTERN_STATE),
+      p: sanitizeExtendedState(o.p, DEFAULT_PATTERN_STATE),
       t: typeof o.t === 'string' ? o.t : undefined,
       id: typeof o.id === 'string' ? o.id : undefined,
     };
@@ -407,9 +467,9 @@ function decodeSpecToken(token: string): SpecTokenPayload | null {
 }
 
 function buildHaneriPatternOutput(
-  state: SharedPatternState
+  state: ExtendedPatternState
 ): HaneriPatternOutput {
-  const tile = buildPatternTile(state);
+  const tile = buildPatternTile(state as SharedPatternState);
   const patternLabel = PATTERN_LABELS[state.patternType];
   let sizeDetail = '';
 
@@ -435,8 +495,11 @@ function buildHaneriPatternOutput(
       'mm・間隔 ' +
       String(state.secondaryMm) +
       'mm';
-  } else if (state.patternType === 'checker') {
-    sizeDetail = '1マス ' + String(state.primaryMm) + 'mm角';
+  } else if (
+    state.patternType === 'checker' ||
+    state.patternType === 'houndstooth'
+  ) {
+    sizeDetail = '1柄サイズ ' + String(state.primaryMm) + 'mm角';
   } else if (state.patternType !== 'plain') {
     sizeDetail =
       '線幅 ' +
@@ -498,7 +561,7 @@ async function createPatternTileCanvas(
 
 async function renderHaneriCompositePngDataUrl(params: {
   layers: HaneriLayerSpec[];
-  patternType: SharedPatternType;
+  patternType: ExtendedPatternType;
   patternOutput: HaneriPatternOutput;
   shadingOpacity: number;
   maxSize: number;
@@ -632,13 +695,13 @@ async function renderHaneriCompositePngDataUrl(params: {
   }
 }
 
-function PatternGlyph({ type }: { type: SharedPatternType }) {
+function PatternGlyph({ type }: { type: ExtendedPatternType }) {
   if (type === 'plain') {
     return (
       <svg
         viewBox="0 0 16 16"
-        width="13"
-        height="13"
+        width="12"
+        height="12"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.2"
@@ -652,8 +715,8 @@ function PatternGlyph({ type }: { type: SharedPatternType }) {
     return (
       <svg
         viewBox="0 0 16 16"
-        width="13"
-        height="13"
+        width="12"
+        height="12"
         fill="currentColor"
         aria-hidden="true"
       >
@@ -667,8 +730,8 @@ function PatternGlyph({ type }: { type: SharedPatternType }) {
     return (
       <svg
         viewBox="0 0 16 16"
-        width="13"
-        height="13"
+        width="12"
+        height="12"
         fill="currentColor"
         aria-hidden="true"
       >
@@ -684,8 +747,8 @@ function PatternGlyph({ type }: { type: SharedPatternType }) {
     return (
       <svg
         viewBox="0 0 16 16"
-        width="13"
-        height="13"
+        width="12"
+        height="12"
         fill="none"
         stroke="currentColor"
         strokeWidth="1.1"
@@ -703,8 +766,8 @@ function PatternGlyph({ type }: { type: SharedPatternType }) {
     return (
       <svg
         viewBox="0 0 16 16"
-        width="13"
-        height="13"
+        width="12"
+        height="12"
         fill="currentColor"
         aria-hidden="true"
       >
@@ -724,11 +787,24 @@ function PatternGlyph({ type }: { type: SharedPatternType }) {
       </svg>
     );
   }
+  if (type === 'houndstooth') {
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        width="12"
+        height="12"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M0 0H75L50 25V50L0 100V75L25 50H0ZM100 0V25L75 50H50ZM50 75V100H25Z" />
+      </svg>
+    );
+  }
   return (
     <svg
       viewBox="0 0 16 16"
-      width="13"
-      height="13"
+      width="12"
+      height="12"
       fill="currentColor"
       aria-hidden="true"
     >
@@ -751,7 +827,7 @@ function HaneriPreviewStage({
   onImageError,
 }: {
   layers: HaneriLayerSpec[];
-  patternType: SharedPatternType;
+  patternType: ExtendedPatternType;
   patternOutput: HaneriPatternOutput;
   shadingOpacity: number;
   isolateLayerId: HaneriLayerId | null;
@@ -777,7 +853,7 @@ function HaneriPreviewStage({
         };
 
   return (
-    <div className="relative aspect-square w-full h-full bg-white overflow-hidden">
+    <div className="relative aspect-square h-full max-h-full max-w-full mx-auto bg-white overflow-hidden">
       <div className="absolute inset-0" style={stageTransform}>
         {ordered.map((layer) => {
           const maskUrl = 'url("' + layer.src + '")';
@@ -1082,6 +1158,7 @@ function StepperSlider({
   unit,
   min,
   max,
+  step = 1,
   onChange,
 }: {
   label: string;
@@ -1089,27 +1166,28 @@ function StepperSlider({
   unit: string;
   min: number;
   max: number;
+  step?: number;
   onChange: (v: number) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-neutral-700">{label}</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onChange(Math.max(min, value - 1))}
+            onClick={() => onChange(Math.max(min, value - step))}
             className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100"
             aria-label={label + 'を減らす'}
           >
             −
           </button>
-          <span className="min-w-[44px] text-center font-mono text-[12px] font-medium tabular-nums">
+          <span className="min-w-[46px] text-center font-mono text-[12px] font-medium tabular-nums">
             {unit === '×2' ? value * 2 : value}mm
           </span>
           <button
             type="button"
-            onClick={() => onChange(Math.min(max, value + 1))}
+            onClick={() => onChange(Math.min(max, value + step))}
             className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100"
             aria-label={label + 'を増やす'}
           >
@@ -1136,6 +1214,7 @@ function SpecimenColorGrid({
   onQueryChange,
   family,
   onFamilyChange,
+  recentColors,
   compact = false,
 }: {
   selectedHex: string;
@@ -1144,6 +1223,7 @@ function SpecimenColorGrid({
   onQueryChange: (v: string) => void;
   family: ColorFamily;
   onFamilyChange: (f: ColorFamily) => void;
+  recentColors: string[];
   compact?: boolean;
 }) {
   const t = query.trim().toLowerCase();
@@ -1163,6 +1243,64 @@ function SpecimenColorGrid({
 
   return (
     <div className="space-y-2">
+      {/* 定番・最近使った色（1タップ即切替） */}
+      <div className="flex gap-1 overflow-x-auto pb-0.5 scrollbar-thin items-center">
+        {recentColors.length > 0 && (
+          <React.Fragment>
+            <span className="shrink-0 font-mono text-[8.5px] text-neutral-400 pr-0.5">
+              最近
+            </span>
+            {recentColors.slice(0, 5).map((hex) => {
+              const sel = hex.toLowerCase() === selectedHex.toLowerCase();
+              return (
+                <button
+                  key={'r-' + hex}
+                  type="button"
+                  onClick={() => onSelect(hex)}
+                  title={formatColorShort(hex)}
+                  className={
+                    'shrink-0 h-6 w-6 border ' +
+                    (sel
+                      ? 'border-neutral-950 ring-1 ring-neutral-950'
+                      : 'border-neutral-300')
+                  }
+                  style={{ backgroundColor: hex }}
+                />
+              );
+            })}
+            <span
+              className="shrink-0 w-px h-4 bg-neutral-200 mx-0.5"
+              aria-hidden="true"
+            />
+          </React.Fragment>
+        )}
+        <span className="shrink-0 font-mono text-[8.5px] text-neutral-400 pr-0.5">
+          定番
+        </span>
+        {QUICK_CLASSIC_HEXES.map((item) => {
+          const sel = item.hex.toLowerCase() === selectedHex.toLowerCase();
+          return (
+            <button
+              key={'q-' + item.hex}
+              type="button"
+              onClick={() => onSelect(item.hex)}
+              className={
+                'shrink-0 flex items-center gap-1 border px-1.5 py-0.5 text-[9.5px] ' +
+                (sel
+                  ? 'border-neutral-950 bg-neutral-950 text-white'
+                  : 'border-neutral-200 bg-white text-neutral-700')
+              }
+            >
+              <span
+                className="h-2.5 w-2.5 border border-black/15"
+                style={{ backgroundColor: item.hex }}
+              />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="flex gap-1 overflow-x-auto pb-0.5 scrollbar-thin">
         {COLOR_FAMILIES.map((f) => (
           <button
@@ -1201,7 +1339,11 @@ function SpecimenColorGrid({
         )}
       </div>
 
-      <div className={compact ? 'pr-0.5' : 'max-h-[260px] overflow-y-auto pr-1 scrollbar-thin'}>
+      <div
+        className={
+          compact ? 'pr-0.5' : 'max-h-[260px] overflow-y-auto pr-1 scrollbar-thin'
+        }
+      >
         {filtered.length > 0 ? (
           <div className="grid grid-cols-5 gap-1.5">
             {filtered.map((col) => {
@@ -1246,7 +1388,7 @@ function SpecimenColorGrid({
 }
 
 export default function HaneriPage() {
-  const [pattern, setPattern] = useState<SharedPatternState>({
+  const [pattern, setPattern] = useState<ExtendedPatternState>({
     ...DEFAULT_PATTERN_STATE,
   });
   const [layers, setLayers] = useState<HaneriLayerSpec[]>(() =>
@@ -1254,7 +1396,11 @@ export default function HaneriPage() {
   );
   const [shadingMode, setShadingMode] = useState<ShadingMode>('weak');
   const [mobileTab, setMobileTab] = useState<MobileTabId>('pattern');
-  const [mobileCompactPreview, setMobileCompactPreview] = useState<boolean>(false);
+  const [mobilePreviewMode, setMobilePreviewMode] = useState<'auto' | 'large'>(
+    'auto'
+  );
+  const [mobileCompactPreview, setMobileCompactPreview] =
+    useState<boolean>(false);
 
   const [debugAllowed, setDebugAllowed] = useState<boolean>(false);
   const [showAdjustPanel, setShowAdjustPanel] = useState<boolean>(false);
@@ -1267,6 +1413,7 @@ export default function HaneriPage() {
   const [desktopPaletteOpen, setDesktopPaletteOpen] = useState<boolean>(false);
   const [colorQuery, setColorQuery] = useState<string>('');
   const [colorFamily, setColorFamily] = useState<ColorFamily>('all');
+  const [recentColors, setRecentColors] = useState<string[]>([]);
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
 
@@ -1301,9 +1448,10 @@ export default function HaneriPage() {
     setFailedSrcs((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
   }, []);
 
-  // 初回マウント：URLパラメータ（?debug=1 / ?print=1&spec=...）と5アイテム共有柄の復元
+  // 初回マウント：URLパラメータ（?debug=1 / ?print=1&spec=...）・共有柄・最近使った色の復元
   useEffect(() => {
     setSerialNumber(createSerialId());
+    setRecentColors(loadRecentColors());
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const dbg = params.get('debug') === '1' || params.get('adjust') === '1';
@@ -1334,7 +1482,7 @@ export default function HaneriPage() {
       if (isPatternSyncEnabled()) {
         const shared = loadSharedPattern();
         if (shared && shared.sourceItem !== 'haneri') {
-          setPattern(sanitizeSharedState(shared, DEFAULT_PATTERN_STATE));
+          setPattern(sanitizeExtendedState(shared, DEFAULT_PATTERN_STATE));
           setSyncNotice('他アイテムの柄を引き継ぎました');
         }
       }
@@ -1366,6 +1514,18 @@ export default function HaneriPage() {
   const activeStageZoom =
     debugAllowed && showAdjustPanel ? 1 : PREVIEW_STAGE_ZOOM;
 
+  // タブに応じてスマホ時のプレビュー高さを調整し、操作エリアの狭さを解消
+  const mobilePreviewWrapClass =
+    mobilePreviewMode === 'large'
+      ? 'w-full aspect-square'
+      : mobileTab === 'color'
+        ? 'w-full h-[30dvh]'
+        : mobileTab === 'pattern'
+          ? 'w-full h-[35dvh]'
+          : mobileTab === 'order'
+            ? 'w-full h-[27dvh]'
+            : 'w-full aspect-square max-h-[48dvh]';
+
   const buildSpecUrl = useCallback((): string => {
     const token = encodeSpecToken({
       p: pattern,
@@ -1396,12 +1556,14 @@ export default function HaneriPage() {
     return lines.join('\n');
   }, [printDims, patternOutput, memo]);
 
-  const publishShared = (next: SharedPatternState) => {
-    if (isPatternSyncEnabled()) saveSharedPattern(next, 'haneri');
+  const publishShared = (next: ExtendedPatternState) => {
+    if (isPatternSyncEnabled()) {
+      saveSharedPattern(next as SharedPatternState, 'haneri');
+    }
   };
 
   const handleUpdatePattern = (
-    updater: (prev: SharedPatternState) => SharedPatternState
+    updater: (prev: ExtendedPatternState) => ExtendedPatternState
   ) => {
     setSyncNotice(null);
     setSubmitResult(null);
@@ -1410,6 +1572,15 @@ export default function HaneriPage() {
       publishShared(next);
       return next;
     });
+  };
+
+  const handleSelectColor = (hex: string) => {
+    setRecentColors(pushRecentColor(hex));
+    handleUpdatePattern((p) =>
+      effectivePaletteTarget === 'bg'
+        ? { ...p, bgColor: hex }
+        : { ...p, patternColor: hex }
+    );
   };
 
   const handleApplyPreset = (preset: HaneriPreset) => {
@@ -1424,24 +1595,31 @@ export default function HaneriPage() {
   };
 
   const handleShuffleAll = () => {
-    const pool: SharedPatternType[] = [
+    const pool: ExtendedPatternType[] = [
       'plain',
       'stripe',
       'dot',
       'grid',
       'gingham',
       'checker',
+      'houndstooth',
     ];
     const dirs: StripeDirection[] = ['vertical', 'horizontal', 'diagonal'];
     const hexes = pickRandomDistinctHexes(2);
     const pt = pool[randomInt(0, pool.length - 1)];
-    const next: SharedPatternState = {
+    const mm =
+      pt === 'dot'
+        ? randomInt(3, 7)
+        : pt === 'houndstooth'
+          ? randomInt(8, 28)
+          : randomInt(3, 12);
+    const next: ExtendedPatternState = {
       patternType: pt,
       stripeDir: dirs[randomInt(0, dirs.length - 1)],
       dotLayout: randomInt(0, 1) === 0 ? 'staggered' : 'grid',
       bgColor: hexes[0],
       patternColor: hexes[1],
-      primaryMm: pt === 'dot' ? randomInt(3, 7) : randomInt(3, 12),
+      primaryMm: mm,
       secondaryMm: randomInt(4, 14),
     };
     setPattern(next);
@@ -1553,7 +1731,7 @@ export default function HaneriPage() {
     try {
       const d = await exportSinglePrintPng({
         itemId: 'haneri',
-        pattern,
+        pattern: pattern as SharedPatternState,
         serialNumber: serialNumber || 'IRO-HNR',
       });
       setPrintMessage({
@@ -1584,7 +1762,7 @@ export default function HaneriPage() {
     try {
       const d = exportSinglePrintSvg({
         itemId: 'haneri',
-        pattern,
+        pattern: pattern as SharedPatternState,
         serialNumber: serialNumber || 'IRO-HNR',
       });
       setPrintMessage({
@@ -1707,10 +1885,10 @@ export default function HaneriPage() {
   );
 
   const renderPatternChoices = () => (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <span className="text-[11px] font-medium text-neutral-900">
-          柄を選ぶ（無地＋幾何学5種）
+          柄を選ぶ（無地＋幾何学6種）
         </span>
         <div className="flex gap-1">
           <button
@@ -1730,25 +1908,33 @@ export default function HaneriPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="grid grid-cols-4 gap-1">
         {PATTERN_OPTIONS.map((opt) => (
           <button
             key={opt.value}
             type="button"
             aria-pressed={pattern.patternType === opt.value}
             onClick={() => {
-              handleUpdatePattern((p) => ({ ...p, patternType: opt.value }));
+              handleUpdatePattern((p) => {
+                const nextMm =
+                  opt.value === 'houndstooth' &&
+                  p.patternType !== 'houndstooth' &&
+                  p.primaryMm < 6
+                    ? 15
+                    : p.primaryMm;
+                return { ...p, patternType: opt.value, primaryMm: nextMm };
+              });
               if (opt.value === 'plain') setOpenPaletteFor('bg');
             }}
             className={
-              'flex items-center justify-center gap-1.5 px-2 py-2.5 text-[11px] border transition-colors ' +
+              'flex flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] border transition-colors ' +
               (pattern.patternType === opt.value
                 ? 'bg-neutral-950 text-white border-neutral-950 font-medium'
                 : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')
             }
           >
             <PatternGlyph type={opt.value} />
-            <span>{opt.label}</span>
+            <span className="leading-none whitespace-nowrap">{opt.label}</span>
           </button>
         ))}
       </div>
@@ -1810,70 +1996,90 @@ export default function HaneriPage() {
     </div>
   );
 
-  const renderSizeControls = (showSwitchHint: boolean) => (
-    <div className="space-y-4">
-      <div className="flex justify-between items-baseline">
-        <span className="text-[11px] font-medium text-neutral-900">
-          寸法を調整（実寸 mm 目安）
-        </span>
-        <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums">
-          REPEAT {patternOutput.tileSizeMm}mm
-        </span>
-      </div>
+  const renderSizeControls = () => {
+    if (pattern.patternType === 'plain') return null;
+    const isHoundstooth = pattern.patternType === 'houndstooth';
+    const isSingleSlider = pattern.patternType === 'checker' || isHoundstooth;
 
-      {pattern.patternType === 'plain' ? (
-        <div className="border border-neutral-200 bg-neutral-50 p-3 text-[11px] text-neutral-600 flex items-center justify-between gap-2">
-          <span>無地のため寸法調整は不要です。</span>
-          {showSwitchHint && (
-            <button
-              type="button"
-              onClick={() => setMobileTab('pattern')}
-              className="shrink-0 border border-neutral-950 bg-white px-2.5 py-1 text-[10px] font-medium text-neutral-950"
-            >
-              柄を選ぶ
-            </button>
-          )}
+    return (
+      <div className="space-y-3 border-t border-neutral-200 pt-3">
+        <div className="flex justify-between items-baseline">
+          <span className="text-[11px] font-medium text-neutral-900">
+            寸法（mm目安）
+          </span>
+          <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums">
+            REPEAT {patternOutput.tileSizeMm}mm
+          </span>
         </div>
-      ) : (
-        <div className="space-y-4">
-          <StepperSlider
-            label={
-              pattern.patternType === 'dot'
-                ? '水玉の直径'
+
+        {isHoundstooth && (
+          <div className="grid grid-cols-3 gap-1.5">
+            {HOUNDSTOOTH_QUICK_MM.map((preset) => {
+              const active = Math.abs(pattern.primaryMm - preset.mm) <= 1;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() =>
+                    handleUpdatePattern((p) => ({ ...p, primaryMm: preset.mm }))
+                  }
+                  className={
+                    'py-1 text-[10px] border ' +
+                    (active
+                      ? 'bg-neutral-950 text-white border-neutral-950'
+                      : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-950')
+                  }
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <StepperSlider
+          label={
+            pattern.patternType === 'dot'
+              ? '水玉の直径'
+              : isHoundstooth
+                ? '千鳥1柄の大きさ'
                 : pattern.patternType === 'checker'
                   ? '1マスの大きさ'
                   : '線の太さ'
-            }
-            value={pattern.primaryMm}
-            unit={pattern.patternType === 'dot' ? '×2' : ''}
-            min={pattern.patternType === 'checker' ? 2 : 1}
-            max={
-              pattern.patternType === 'dot'
+          }
+          value={pattern.primaryMm}
+          unit={pattern.patternType === 'dot' ? '×2' : ''}
+          min={isSingleSlider ? 2 : 1}
+          max={
+            isHoundstooth
+              ? 120
+              : pattern.patternType === 'dot'
                 ? 30
                 : pattern.patternType === 'checker'
                   ? 60
                   : 40
-            }
+          }
+          step={isHoundstooth ? 2 : 1}
+          onChange={(v) =>
+            handleUpdatePattern((p) => ({ ...p, primaryMm: v }))
+          }
+        />
+
+        {!isSingleSlider && (
+          <StepperSlider
+            label="間隔（余白）"
+            value={pattern.secondaryMm}
+            unit=""
+            min={0}
+            max={60}
             onChange={(v) =>
-              handleUpdatePattern((p) => ({ ...p, primaryMm: v }))
+              handleUpdatePattern((p) => ({ ...p, secondaryMm: v }))
             }
           />
-          {pattern.patternType !== 'checker' && (
-            <StepperSlider
-              label="間隔（余白）"
-              value={pattern.secondaryMm}
-              unit=""
-              min={0}
-              max={60}
-              onChange={(v) =>
-                handleUpdatePattern((p) => ({ ...p, secondaryMm: v }))
-              }
-            />
-          )}
-        </div>
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
+  };
 
   const renderColorSection = (isMobile: boolean) => {
     const selectedHex =
@@ -1902,17 +2108,15 @@ export default function HaneriPage() {
         >
           <div
             className={
-              'h-8 w-full border-b ' +
+              'h-7 w-full border-b ' +
               (isLightColor(hex) ? 'border-neutral-200' : 'border-neutral-200/80')
             }
             style={{ backgroundColor: hex }}
           />
-          <div className="px-2.5 py-1.5 bg-white flex items-baseline justify-between gap-1">
+          <div className="px-2 py-1 bg-white flex items-baseline justify-between gap-1">
             <div className="min-w-0">
-              <div className="font-mono text-[8.5px] text-neutral-400">
-                {sub}
-              </div>
-              <div className="text-[11px] font-medium text-neutral-950 truncate">
+              <div className="font-mono text-[8px] text-neutral-400">{sub}</div>
+              <div className="text-[10.5px] font-medium text-neutral-950 truncate">
                 {formatColorShort(hex)}
               </div>
             </div>
@@ -1925,7 +2129,7 @@ export default function HaneriPage() {
     };
 
     return (
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <div className="flex justify-between items-baseline">
           <span className="text-[11px] font-medium text-neutral-900">
             色を選ぶ（伝統色 {TRADITIONAL_COLORS.length}色）
@@ -1988,17 +2192,12 @@ export default function HaneriPage() {
             )}
             <SpecimenColorGrid
               selectedHex={selectedHex}
-              onSelect={(hex) =>
-                handleUpdatePattern((p) =>
-                  effectivePaletteTarget === 'bg'
-                    ? { ...p, bgColor: hex }
-                    : { ...p, patternColor: hex }
-                )
-              }
+              onSelect={handleSelectColor}
               query={colorQuery}
               onQueryChange={setColorQuery}
               family={colorFamily}
               onFamilyChange={setColorFamily}
+              recentColors={recentColors}
               compact={isMobile}
             />
           </div>
@@ -2043,7 +2242,7 @@ export default function HaneriPage() {
           onFocus={handleInputFocus}
           onBlur={handleInputBlur}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="例：藍色の市松半襟"
+          placeholder="例：漆黒の千鳥格子半襟"
           className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none"
         />
       </div>
@@ -2173,17 +2372,15 @@ export default function HaneriPage() {
 
   const mobileTabs: Array<{ id: MobileTabId; label: string }> = [
     { id: 'preview', label: '見本' },
-    { id: 'pattern', label: '柄' },
-    { id: 'size', label: '寸法' },
+    { id: 'pattern', label: '柄・寸' },
     { id: 'color', label: '色' },
     { id: 'order', label: '注文' },
   ];
 
   return (
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle="半襟（27×160cm）× 伝統色114色 × 幾何学6柄" />
+      <LabHeader subtitle="半襟（27×160cm）× 伝統色114色 × 幾何学7柄" />
 
-      {/* プリント出力専用バナー（注文メールの ?print=1 リンクで開いた時に表示） */}
       {isPrintMode && (
         <div className="shrink-0 border-b border-neutral-950 bg-neutral-950 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <span>
@@ -2211,7 +2408,7 @@ export default function HaneriPage() {
       )}
 
       <main className="flex-1 min-h-0 flex flex-col lg:flex-row lg:w-full lg:max-w-[1480px] lg:mx-auto lg:px-10 lg:py-7 lg:gap-8 xl:gap-10 lg:items-start">
-        {/* 左／上：正方形・余白なしプレビューステージ */}
+        {/* 左／上：プレビューステージ */}
         <div
           className={
             'w-full shrink-0 lg:w-[56%] lg:sticky lg:top-20 z-30 flex flex-col lg:gap-2.5 ' +
@@ -2264,8 +2461,13 @@ export default function HaneriPage() {
               </div>
             </div>
 
-            {/* 正方形・画面幅いっぱい・余白ゼロ */}
-            <div className="relative w-full aspect-square bg-white p-0 overflow-hidden">
+            {/* プレビュー枠（スマホではタブに応じて高さを自動調整） */}
+            <div
+              className={
+                'relative bg-white p-0 overflow-hidden transition-all duration-150 lg:w-full lg:h-auto lg:max-h-none lg:aspect-square ' +
+                mobilePreviewWrapClass
+              }
+            >
               <HaneriPreviewStage
                 layers={layers}
                 patternType={pattern.patternType}
@@ -2298,10 +2500,22 @@ export default function HaneriPage() {
                   SHUFFLE
                 </button>
                 <span className="font-mono text-[9.5px] text-neutral-500 truncate">
-                  {patternOutput.patternLabel} / {formatColorShort(pattern.bgColor)}
+                  {patternOutput.patternLabel} /{' '}
+                  {formatColorShort(pattern.bgColor)}
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMobilePreviewMode((m) =>
+                      m === 'auto' ? 'large' : 'auto'
+                    )
+                  }
+                  className="lg:hidden font-mono text-[9.5px] border border-neutral-300 bg-white px-1.5 py-0.5 text-neutral-700"
+                >
+                  {mobilePreviewMode === 'large' ? '標準' : '大画面'}
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -2311,7 +2525,12 @@ export default function HaneriPage() {
                   }
                   className="lg:hidden font-mono text-[9.5px] text-neutral-600"
                 >
-                  陰影:{shadingMode === 'none' ? 'なし' : shadingMode === 'weak' ? '弱' : '強'}
+                  陰影:
+                  {shadingMode === 'none'
+                    ? 'なし'
+                    : shadingMode === 'weak'
+                      ? '弱'
+                      : '強'}
                 </button>
                 <button
                   type="button"
@@ -2324,7 +2543,6 @@ export default function HaneriPage() {
             </div>
           </div>
 
-          {/* デバッグ専用：?debug=1 の時のみ表示 */}
           {debugAllowed && (
             <div className="hidden lg:flex flex-col gap-2">
               <div className="flex justify-between items-center px-1">
@@ -2357,7 +2575,7 @@ export default function HaneriPage() {
         </div>
 
         {/* モバイル専用：選択中の1タブ分だけ表示 */}
-        <div className="lg:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-3.5">
+        <div className="lg:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-3">
           {syncNotice && mobileTab !== 'order' && (
             <div className="mb-3 border border-neutral-300 bg-neutral-50 px-2.5 py-1.5 text-[10.5px] text-neutral-700 flex items-center justify-between gap-2">
               <span>{syncNotice}</span>
@@ -2416,8 +2634,12 @@ export default function HaneriPage() {
             </div>
           )}
 
-          {mobileTab === 'pattern' && renderPatternChoices()}
-          {mobileTab === 'size' && renderSizeControls(true)}
+          {mobileTab === 'pattern' && (
+            <div className="space-y-3.5">
+              {renderPatternChoices()}
+              {renderSizeControls()}
+            </div>
+          )}
           {mobileTab === 'color' && renderColorSection(true)}
           {mobileTab === 'order' && renderOrderSection('m', true)}
         </div>
@@ -2438,10 +2660,10 @@ export default function HaneriPage() {
           )}
           {renderPresetsBlock(false)}
           <div className="bg-white border border-neutral-200 divide-y divide-neutral-200 text-left">
-            <section className="p-5">{renderPatternChoices()}</section>
-            {pattern.patternType !== 'plain' && (
-              <section className="p-5">{renderSizeControls(false)}</section>
-            )}
+            <section className="p-5 space-y-4">
+              {renderPatternChoices()}
+              {renderSizeControls()}
+            </section>
             <section className="p-5">{renderColorSection(false)}</section>
             <section className="p-5 bg-neutral-50/40">
               {renderOrderSection('d', false)}
@@ -2476,12 +2698,12 @@ export default function HaneriPage() {
         </div>
       </main>
 
-      {/* モバイル専用：下部固定タブバー */}
+      {/* モバイル専用：下部固定タブバー（柄・寸法を統合した4タブ構成） */}
       <nav
         aria-label="半襟カスタム切替"
         className="lg:hidden shrink-0 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="grid grid-cols-5 h-[52px]">
+        <div className="grid grid-cols-4 h-[52px]">
           {mobileTabs.map((tab) => {
             const active = mobileTab === tab.id;
             return (
@@ -2493,7 +2715,7 @@ export default function HaneriPage() {
                   setMobileCompactPreview(false);
                 }}
                 className={
-                  'relative flex flex-col items-center justify-center py-2 text-[11px] transition-colors ' +
+                  'relative flex flex-col items-center justify-center py-2 text-[11.5px] transition-colors ' +
                   (active
                     ? 'text-neutral-950 font-semibold'
                     : 'text-neutral-500')
@@ -2502,7 +2724,7 @@ export default function HaneriPage() {
                 {active && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-3 top-0 h-[2px] bg-neutral-950"
+                    className="absolute inset-x-4 top-0 h-[2px] bg-neutral-950"
                   />
                 )}
                 <span>{tab.label}</span>
@@ -2512,7 +2734,6 @@ export default function HaneriPage() {
         </div>
       </nav>
 
-      {/* PC専用フッター */}
       <footer className="hidden lg:block border-t border-neutral-200 bg-white mt-auto">
         <div className="w-full max-w-[1480px] mx-auto px-10 py-3.5 flex justify-between font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
           <span>IRO-LAB / 色と柄の実験室</span>
