@@ -29,11 +29,6 @@ import type { ObiageTricolorPrintInput, PatternTileInfo } from '../lib/printExpo
 import { generateStripeSvg } from '../utils/geometricPatterns';
 import type { DotLayout, StripeDirection } from '../utils/geometricPatterns';
 
-type ExtendedPatternType = SharedPatternType | 'houndstooth';
-interface ExtendedPatternState extends Omit<SharedPatternState, 'patternType'> {
-  patternType: ExtendedPatternType;
-}
-
 type ObiageMode = 'tricolor' | 'single';
 type ObiageZoneId = 'sideA' | 'center' | 'sideB';
 type ObiageLayerGroupId = 'back' | 'right' | 'left';
@@ -75,27 +70,27 @@ interface ObiagePatternOutput extends PatternTileInfo {
   specSummary: string;
 }
 interface TricolorBlocks {
-  sideA: ExtendedPatternState;
-  center: ExtendedPatternState;
-  sideB: ExtendedPatternState;
+  sideA: SharedPatternState;
+  center: SharedPatternState;
+  sideB: SharedPatternState;
 }
 interface TricolorPreset { id: string; label: string; suggestedTitle: string; blocks: TricolorBlocks; }
-interface SinglePreset { id: string; label: string; suggestedTitle: string; pattern: ExtendedPatternState; }
+interface SinglePreset { id: string; label: string; suggestedTitle: string; pattern: SharedPatternState; }
 interface ObiageRenderLayer {
   id: string;
   src: string;
   z: number;
   groupId: ObiageLayerGroupId;
   output: ObiagePatternOutput;
-  patternType: ExtendedPatternType;
+  patternType: SharedPatternType;
   isBack: boolean;
 }
 interface SpecTokenPayload {
   m: 't' | 's';
-  a: ExtendedPatternState;
-  c: ExtendedPatternState;
-  b: ExtendedPatternState;
-  s: ExtendedPatternState;
+  a: SharedPatternState;
+  c: SharedPatternState;
+  b: SharedPatternState;
+  s: SharedPatternState;
   t?: string;
   id?: string;
 }
@@ -123,6 +118,14 @@ const INITIAL_BACK_DESAT_PCT = 35;
 // 元PNG内の透明余白を詰めて正方形いっぱいに見せる拡大率（?debug=1 中は自動解除）
 const PREVIEW_STAGE_ZOOM = 1.24;
 const PREVIEW_STAGE_OFFSET_Y = 2;
+
+// 左半分で極小（0.5mm＝1リピート1mm・遠目無地風）〜小千鳥（6mm）を細かく狙える非線形ステップ
+const HOUNDSTOOTH_MM_STEPS: readonly number[] = [
+  0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0,
+  3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 7.0, 8.0, 9.0, 10, 12, 14, 16, 18, 20, 24, 28,
+  32, 36, 42, 50, 60, 75, 90, 105, 120,
+];
+const OBIAGE_DEFAULT_HOUNDSTOOTH_MM = 4.5;
 
 const OBIAGE_IMAGES = {
   back: '/obiage01.png',
@@ -158,12 +161,6 @@ const QUICK_CLASSIC_HEXES: Array<{ label: string; hex: string }> = [
   { label: '鴇', hex: '#f4b3c2' },
 ];
 
-const HOUNDSTOOTH_QUICK_MM: Array<{ label: string; mm: number }> = [
-  { label: '小 8mm', mm: 8 },
-  { label: '中 20mm', mm: 20 },
-  { label: '大 45mm', mm: 45 },
-];
-
 const OBIAGE_TOTAL_LENGTH_CM = OBIAGE_TRICOLOR_CM.sideA + OBIAGE_TRICOLOR_CM.center + OBIAGE_TRICOLOR_CM.sideB;
 const OBIAGE_WIDTH_CM = 27;
 const OBIAGE_LOGICAL_WIDTH_MM = 420;
@@ -171,7 +168,7 @@ const TILE_CANVAS_SIZE = 384;
 const QUICK_ROT_DEGREES: number[] = [-90, 0, 90, 180];
 const SHADING_OPACITY: Record<ShadingMode, number> = { none: 0, weak: 0.55, strong: 0.95 };
 
-const PATTERN_OPTIONS: Array<{ value: ExtendedPatternType; label: string }> = [
+const PATTERN_OPTIONS: Array<{ value: SharedPatternType; label: string }> = [
   { value: 'plain', label: '無地' },
   { value: 'stripe', label: '縞' },
   { value: 'dot', label: '水玉' },
@@ -180,7 +177,7 @@ const PATTERN_OPTIONS: Array<{ value: ExtendedPatternType; label: string }> = [
   { value: 'checker', label: '市松' },
   { value: 'houndstooth', label: '千鳥格子' },
 ];
-const PATTERN_LABELS: Record<ExtendedPatternType, string> = {
+const PATTERN_LABELS: Record<SharedPatternType, string> = {
   plain: '無地', stripe: '縞', dot: '水玉', grid: '格子', gingham: 'ギンガム', checker: '市松', houndstooth: '千鳥格子',
 };
 const COLOR_FAMILIES: Array<{ id: ColorFamily; label: string }> = [
@@ -199,38 +196,56 @@ const ZONE_META: Array<{ id: ObiageZoneId; shortLabel: string; cm: number; partN
 ];
 
 const mkPat = (
-  patternType: ExtendedPatternType,
+  patternType: SharedPatternType,
   bgColor: string,
   patternColor: string,
   primaryMm: number,
   secondaryMm: number,
   stripeDir: StripeDirection = 'vertical',
   dotLayout: DotLayout = 'staggered'
-): ExtendedPatternState => ({ patternType, stripeDir, dotLayout, bgColor, patternColor, primaryMm, secondaryMm });
+): SharedPatternState => ({ patternType, stripeDir, dotLayout, bgColor, patternColor, primaryMm, secondaryMm });
 
 const DEFAULT_TRICOLOR_BLOCKS: TricolorBlocks = {
   sideA: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9),
-  center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#163b5c', 10, 10),
+  center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#163b5c', 6, 8),
   sideB: mkPat('stripe', '#f3f3f2', '#b94047', 4, 6, 'horizontal'),
 };
-const DEFAULT_SINGLE_PATTERN: ExtendedPatternState = mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 15, 10);
+const DEFAULT_SINGLE_PATTERN: SharedPatternState = mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', OBIAGE_DEFAULT_HOUNDSTOOTH_MM, 8);
 
 const TRICOLOR_PRESETS: TricolorPreset[] = [
   { id: 'mix-dot-stripe', label: '水玉×無地×縞', suggestedTitle: '青磁水玉と臙脂縞のトリコロール', blocks: { sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA }, center: { ...DEFAULT_TRICOLOR_BLOCKS.center }, sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB } } },
-  { id: 'houndstooth-tri', label: '千鳥×生成×臙脂', suggestedTitle: '千鳥格子と臙脂のトリコロール', blocks: { sideA: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 12, 10), center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#17161a', 10, 10), sideB: mkPat('plain', '#b94047', '#f3f3f2', 10, 10) } },
+  { id: 'houndstooth-tri', label: '小千鳥×生成×臙脂', suggestedTitle: '小千鳥と臙脂のトリコロール', blocks: { sideA: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8), center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#17161a', 6, 8), sideB: mkPat('plain', '#b94047', '#f3f3f2', 6, 8) } },
+  { id: 'houndstooth-micro-tri', label: '微塵千鳥×白練×藍', suggestedTitle: '微塵千鳥と藍のトリコロール', blocks: { sideA: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8), center: mkPat('plain', '#f3f3f2', '#163b5c', 6, 8), sideB: mkPat('plain', '#163b5c', '#f3f3f2', 6, 8) } },
   { id: 'classic-no3', label: '山吹×紅×漆黒', suggestedTitle: '山吹と紅のトリコロール', blocks: { sideA: mkPat('plain', '#e6b422', '#17161a', 8, 8), center: mkPat('plain', '#a22041', '#f3f3f2', 8, 8), sideB: mkPat('plain', '#17161a', '#f3f3f2', 8, 8) } },
   { id: 'pastel-toki', label: '鴇×青磁×生成', suggestedTitle: '鴇と青磁のトリコロール', blocks: { sideA: mkPat('plain', '#f4b3c2', '#f3f3f2', 6, 8), center: mkPat('plain', '#7ebea5', '#f3f3f2', 6, 8), sideB: mkPat('plain', '#f2eada', '#b94047', 6, 8) } },
-  { id: 'modern-ichimatsu', label: '紺×白練×市松', suggestedTitle: '紺と市松のトリコロール', blocks: { sideA: mkPat('plain', '#223a70', '#f3f3f2', 10, 10), center: mkPat('plain', '#f3f3f2', '#17161a', 10, 10), sideB: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#17161a', 10, 10) } },
-  { id: 'grid-enji', label: '臙脂×生成×紺格子', suggestedTitle: '臙脂と紺格子のトリコロール', blocks: { sideA: mkPat('plain', '#b94047', '#f3f3f2', 3, 10), center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#223a70', 3, 10), sideB: mkPat('grid', '#f3f3f2', '#223a70', 2, 10) } },
+  { id: 'modern-ichimatsu', label: '紺×白練×市松', suggestedTitle: '紺と市松のトリコロール', blocks: { sideA: mkPat('plain', '#223a70', '#f3f3f2', 8, 8), center: mkPat('plain', '#f3f3f2', '#17161a', 8, 8), sideB: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#17161a', 8, 8) } },
 ];
 const SINGLE_PRESETS: SinglePreset[] = [
-  { id: 's-houndstooth', label: '千鳥（生成×漆黒）', suggestedTitle: '漆黒の千鳥格子帯揚げ', pattern: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 15, 10) },
-  { id: 's-houndstooth-ai', label: '大千鳥（白練×藍）', suggestedTitle: '藍色の大千鳥帯揚げ', pattern: mkPat('houndstooth', '#f3f3f2', '#163b5c', 36, 10) },
-  { id: 's-plain', label: '生成 無地', suggestedTitle: '生成の無地帯揚げ', pattern: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#163b5c', 10, 10) },
-  { id: 's-checker', label: '市松（生成×藍）', suggestedTitle: '藍色の市松帯揚げ', pattern: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#163b5c', 10, 10) },
+  { id: 's-houndstooth-small', label: '小千鳥（生成×漆黒）', suggestedTitle: '漆黒小千鳥の帯揚げ', pattern: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8) },
+  { id: 's-houndstooth-micro', label: '微塵千鳥（白練×藍）', suggestedTitle: '藍微塵千鳥の帯揚げ', pattern: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8) },
+  { id: 's-plain', label: '生成 無地', suggestedTitle: '生成の無地帯揚げ', pattern: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#163b5c', 8, 8) },
+  { id: 's-checker', label: '市松（生成×藍）', suggestedTitle: '藍色の市松帯揚げ', pattern: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#163b5c', 8, 8) },
   { id: 's-stripe', label: '縦縞（白練×漆黒）', suggestedTitle: '漆黒縦縞の帯揚げ', pattern: mkPat('stripe', '#f3f3f2', '#17161a', 4, 6) },
   { id: 's-dot', label: '水玉（青磁×白練）', suggestedTitle: '青磁水玉の帯揚げ', pattern: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9) },
 ];
+
+function fmtMm(v: number): string {
+  const r = Math.round(v * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+}
+
+function findClosestHoundstoothIndex(mm: number): number {
+  let bestIdx = 0;
+  let bestDiff = Infinity;
+  for (let i = 0; i < HOUNDSTOOTH_MM_STEPS.length; i += 1) {
+    const diff = Math.abs(HOUNDSTOOTH_MM_STEPS[i] - mm);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
 
 const cloneGroups = (groups: ObiageLayerGroupSpec[]): ObiageLayerGroupSpec[] =>
   groups.map((g) => ({ ...g, quad: { tl: [g.quad.tl[0], g.quad.tl[1]], tr: [g.quad.tr[0], g.quad.tr[1]], br: [g.quad.br[0], g.quad.br[1]], bl: [g.quad.bl[0], g.quad.bl[1]] } }));
@@ -304,13 +319,13 @@ function pickRandomDistinctHexes(count: number): string[] {
   return Array.from({ length: count }, (_, k) => copy[k % copy.length]);
 }
 
-function sanitizeExtendedState(raw: unknown, fallback: ExtendedPatternState): ExtendedPatternState {
+function sanitizeSharedState(raw: unknown, fallback: SharedPatternState): SharedPatternState {
   if (!raw || typeof raw !== 'object') return { ...fallback };
   const o = raw as Record<string, unknown>;
-  const types: ExtendedPatternType[] = ['plain', 'stripe', 'dot', 'grid', 'gingham', 'checker', 'houndstooth'];
+  const types: SharedPatternType[] = ['plain', 'stripe', 'dot', 'grid', 'gingham', 'checker', 'houndstooth'];
   const dirs: StripeDirection[] = ['vertical', 'horizontal', 'diagonal'];
   const layouts: DotLayout[] = ['staggered', 'grid'];
-  const pt = typeof o.patternType === 'string' && types.includes(o.patternType as ExtendedPatternType) ? (o.patternType as ExtendedPatternType) : fallback.patternType;
+  const pt = typeof o.patternType === 'string' && types.includes(o.patternType as SharedPatternType) ? (o.patternType as SharedPatternType) : fallback.patternType;
   const sd = typeof o.stripeDir === 'string' && dirs.includes(o.stripeDir as StripeDirection) ? (o.stripeDir as StripeDirection) : fallback.stripeDir;
   const dl = typeof o.dotLayout === 'string' && layouts.includes(o.dotLayout as DotLayout) ? (o.dotLayout as DotLayout) : fallback.dotLayout;
   const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v);
@@ -319,7 +334,7 @@ function sanitizeExtendedState(raw: unknown, fallback: ExtendedPatternState): Ex
     patternType: pt, stripeDir: sd, dotLayout: dl,
     bgColor: isHex(o.bgColor) ? o.bgColor : fallback.bgColor,
     patternColor: isHex(o.patternColor) ? o.patternColor : fallback.patternColor,
-    primaryMm: num(o.primaryMm, 1, 120, fallback.primaryMm),
+    primaryMm: num(o.primaryMm, 0.5, 120, fallback.primaryMm),
     secondaryMm: num(o.secondaryMm, 0, 60, fallback.secondaryMm),
   };
 }
@@ -342,10 +357,10 @@ function decodeSpecToken(token: string): SpecTokenPayload | null {
     if (!o || typeof o !== 'object') return null;
     return {
       m: o.m === 's' ? 's' : 't',
-      a: sanitizeExtendedState(o.a, DEFAULT_TRICOLOR_BLOCKS.sideA),
-      c: sanitizeExtendedState(o.c, DEFAULT_TRICOLOR_BLOCKS.center),
-      b: sanitizeExtendedState(o.b, DEFAULT_TRICOLOR_BLOCKS.sideB),
-      s: sanitizeExtendedState(o.s, DEFAULT_SINGLE_PATTERN),
+      a: sanitizeSharedState(o.a, DEFAULT_TRICOLOR_BLOCKS.sideA),
+      c: sanitizeSharedState(o.c, DEFAULT_TRICOLOR_BLOCKS.center),
+      b: sanitizeSharedState(o.b, DEFAULT_TRICOLOR_BLOCKS.sideB),
+      s: sanitizeSharedState(o.s, DEFAULT_SINGLE_PATTERN),
       t: typeof o.t === 'string' ? o.t : undefined,
       id: typeof o.id === 'string' ? o.id : undefined,
     };
@@ -354,28 +369,28 @@ function decodeSpecToken(token: string): SpecTokenPayload | null {
   }
 }
 
-function buildObiagePatternOutput(state: ExtendedPatternState): ObiagePatternOutput {
-  const tile = buildPatternTile(state as SharedPatternState);
+function buildObiagePatternOutput(state: SharedPatternState): ObiagePatternOutput {
+  const tile = buildPatternTile(state);
   const patternLabel = PATTERN_LABELS[state.patternType];
   let sizeDetail = '';
   if (state.patternType === 'stripe') {
-    sizeDetail = (state.stripeDir === 'vertical' ? '縦縞' : state.stripeDir === 'horizontal' ? '横縞' : '斜め縞') + ' / 線幅 ' + state.primaryMm + 'mm・間隔 ' + state.secondaryMm + 'mm';
+    sizeDetail = (state.stripeDir === 'vertical' ? '縦縞' : state.stripeDir === 'horizontal' ? '横縞' : '斜め縞') + ' / 線幅 ' + fmtMm(state.primaryMm) + 'mm・間隔 ' + fmtMm(state.secondaryMm) + 'mm';
   } else if (state.patternType === 'dot') {
-    sizeDetail = (state.dotLayout === 'staggered' ? '千鳥' : '正方格子') + ' / 直径 ' + (state.primaryMm * 2) + 'mm・間隔 ' + state.secondaryMm + 'mm';
+    sizeDetail = (state.dotLayout === 'staggered' ? '千鳥' : '正方格子') + ' / 直径 ' + fmtMm(state.primaryMm * 2) + 'mm・間隔 ' + fmtMm(state.secondaryMm) + 'mm';
   } else if (state.patternType === 'checker' || state.patternType === 'houndstooth') {
-    sizeDetail = '1柄サイズ ' + state.primaryMm + 'mm角';
+    sizeDetail = '1柄サイズ ' + fmtMm(state.primaryMm) + 'mm角';
   } else if (state.patternType !== 'plain') {
-    sizeDetail = '線幅 ' + state.primaryMm + 'mm・間隔 ' + state.secondaryMm + 'mm';
+    sizeDetail = '線幅 ' + fmtMm(state.primaryMm) + 'mm・間隔 ' + fmtMm(state.secondaryMm) + 'mm';
   }
   const specSummary =
     state.patternType === 'plain'
       ? '柄種: 無地 / 色: ' + formatColorSpec(state.bgColor)
-      : '柄種: ' + patternLabel + '（' + sizeDetail + ' / 1リピート ' + tile.tileSizeMm + 'mm角）\n地色: ' + formatColorSpec(state.bgColor) + '\n柄色: ' + formatColorSpec(state.patternColor);
+      : '柄種: ' + patternLabel + '（' + sizeDetail + ' / 1リピート ' + fmtMm(tile.tileSizeMm) + 'mm角）\n地色: ' + formatColorSpec(state.bgColor) + '\n柄色: ' + formatColorSpec(state.patternColor);
   return { ...tile, bgColor: state.bgColor, patternLabel, specSummary };
 }
 
-// 横向き展開図・結び方図用に縦縞↔横縞を90°入れ替え、3Dプレビューと見た目を一致させる
-function buildHorizontalStripStyle(state: ExtendedPatternState, output: ObiagePatternOutput, scale = 0.78): CSSProperties {
+// 横向き展開図・結び方図用に縦縞↔横縞を90°入れ替え、極小千鳥でも縮小が反映されるよう下限を緩和
+function buildHorizontalStripStyle(state: SharedPatternState, output: ObiagePatternOutput, scale = 0.78): CSSProperties {
   if (state.patternType === 'plain') return { backgroundColor: output.bgColor };
   let svgDataUrl = output.svgDataUrl;
   if (state.patternType === 'stripe' && state.stripeDir !== 'diagonal') {
@@ -389,7 +404,7 @@ function buildHorizontalStripStyle(state: ExtendedPatternState, output: ObiagePa
     });
     svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rotSvg);
   }
-  const px = Math.max(8, Math.min(34, Math.round(output.tileSizeMm * scale)));
+  const px = Math.max(2, Math.min(36, Number((output.tileSizeMm * scale).toFixed(1))));
   return { backgroundColor: output.bgColor, backgroundImage: 'url("' + svgDataUrl + '")', backgroundRepeat: 'repeat', backgroundPosition: 'center', backgroundSize: px + 'px ' + px + 'px' };
 }
 
@@ -445,7 +460,7 @@ function drawTexturedTriangle(
   const e0 = expandPt(d0, cx, cy, expandPx), e1 = expandPt(d1, cx, cy, expandPx), e2 = expandPt(d2, cx, cy, expandPx);
   const minU = Math.min(s0.x, s1.x, s2.x), maxU = Math.max(s0.x, s1.x, s2.x);
   const minV = Math.min(s0.y, s1.y, s2.y), maxV = Math.max(s0.y, s1.y, s2.y);
-  const pad = Math.max(14, (maxU - minU) * 0.35, (maxV - minV) * 0.35);
+  const pad = Math.max(8, (maxU - minU) * 0.35, (maxV - minV) * 0.35);
   ctx.save();
   ctx.beginPath(); ctx.moveTo(e0.x, e0.y); ctx.lineTo(e1.x, e1.y); ctx.lineTo(e2.x, e2.y); ctx.closePath(); ctx.clip();
   ctx.transform(a, b, c, d, e, f);
@@ -458,7 +473,7 @@ function mapFabricPt(u: number, v: number, g: ObiageLayerGroupSpec, tileSizeMm: 
   const xmm = (u - 0.5) * g.widthMm, ymm = (v - 0.5) * g.lengthMm;
   const rad = (-g.texRot * Math.PI) / 180;
   const rx = xmm * Math.cos(rad) - ymm * Math.sin(rad), ry = xmm * Math.sin(rad) + ymm * Math.cos(rad);
-  const effMm = Math.max(1, tileSizeMm * (g.scale / 100));
+  const effMm = Math.max(0.5, tileSizeMm * (g.scale / 100));
   return { x: (rx / effMm - g.shiftX / 100) * tilePx, y: (ry / effMm - g.shiftY / 100) * tilePx };
 }
 
@@ -483,13 +498,21 @@ function applyBacksideDesaturation(ctx: CanvasRenderingContext2D, w: number, h: 
   }
 }
 
+function pickMipCanvas(mips: HTMLCanvasElement[], targetTilePx: number): HTMLCanvasElement {
+  const desired = Math.max(4, targetTilePx * 1.5);
+  for (let i = mips.length - 1; i >= 0; i -= 1) {
+    if (mips[i].width >= desired) return mips[i];
+  }
+  return mips[0];
+}
+
 function drawPerspectiveLayer(p: {
   targetCtx: CanvasRenderingContext2D; scratch: HTMLCanvasElement; width: number; height: number;
-  maskImg: HTMLImageElement; tileCanvas: HTMLCanvasElement | null; patternType: ExtendedPatternType;
+  maskImg: HTMLImageElement; tileMips: HTMLCanvasElement[] | null; patternType: SharedPatternType;
   output: ObiagePatternOutput; group: ObiageLayerGroupSpec; fillMissingBg: boolean; perspEnabled: boolean;
   isBack: boolean; backDesatPct: number; applyDesat: boolean; shadingOpacity: number; applyShading: boolean;
 }) {
-  const { targetCtx, scratch, width, height, maskImg, tileCanvas, patternType, output, group, fillMissingBg, perspEnabled, isBack, backDesatPct, applyDesat, shadingOpacity, applyShading } = p;
+  const { targetCtx, scratch, width, height, maskImg, tileMips, patternType, output, group, fillMissingBg, perspEnabled, isBack, backDesatPct, applyDesat, shadingOpacity, applyShading } = p;
   if (scratch.width !== width) scratch.width = width;
   if (scratch.height !== height) scratch.height = height;
   const lCtx = scratch.getContext('2d');
@@ -497,6 +520,7 @@ function drawPerspectiveLayer(p: {
   lCtx.setTransform(1, 0, 0, 1, 0, 0);
   lCtx.globalCompositeOperation = 'source-over';
   lCtx.globalAlpha = 1;
+  lCtx.imageSmoothingEnabled = true;
   lCtx.clearRect(0, 0, width, height);
   if (fillMissingBg || !perspEnabled) { lCtx.fillStyle = output.bgColor; lCtx.fillRect(0, 0, width, height); }
   if (perspEnabled) {
@@ -510,8 +534,13 @@ function drawPerspectiveLayer(p: {
         lCtx.lineTo((group.quad.bl[0] / 100) * width, (group.quad.bl[1] / 100) * height);
         lCtx.closePath(); lCtx.fill();
       }
-    } else if (tileCanvas) {
-      const pattern = lCtx.createPattern(tileCanvas, 'repeat');
+    } else if (tileMips && tileMips.length > 0) {
+      const effMm = Math.max(0.5, output.tileSizeMm * (group.scale / 100));
+      const widPx = Math.hypot(((group.quad.tr[0] - group.quad.tl[0]) / 100) * width, ((group.quad.tr[1] - group.quad.tl[1]) / 100) * height);
+      const lenPx = Math.hypot(((group.quad.bl[0] - group.quad.tl[0]) / 100) * width, ((group.quad.bl[1] - group.quad.tl[1]) / 100) * height);
+      const approxTilePx = Math.max(1.2, Math.min(widPx / Math.max(1, group.widthMm / effMm), lenPx / Math.max(1, group.lengthMm / effMm)));
+      const mipCanvas = pickMipCanvas(tileMips, approxTilePx);
+      const pattern = lCtx.createPattern(mipCanvas, 'repeat');
       if (pattern) {
         const h = computeHomography(group.quad, width, height);
         const vSegs = Math.max(4, Math.min(24, Math.round(group.segments)));
@@ -523,24 +552,26 @@ function drawPerspectiveLayer(p: {
             const u0 = i / uSegs, u1 = (i + 1) / uSegs;
             const d00 = projectQuad(h, group.quad, u0, v0, width, height), d10 = projectQuad(h, group.quad, u1, v0, width, height);
             const d11 = projectQuad(h, group.quad, u1, v1, width, height), d01 = projectQuad(h, group.quad, u0, v1, width, height);
-            const s00 = mapFabricPt(u0, v0, group, output.tileSizeMm, tileCanvas.width), s10 = mapFabricPt(u1, v0, group, output.tileSizeMm, tileCanvas.width);
-            const s11 = mapFabricPt(u1, v1, group, output.tileSizeMm, tileCanvas.width), s01 = mapFabricPt(u0, v1, group, output.tileSizeMm, tileCanvas.width);
+            const s00 = mapFabricPt(u0, v0, group, output.tileSizeMm, mipCanvas.width), s10 = mapFabricPt(u1, v0, group, output.tileSizeMm, mipCanvas.width);
+            const s11 = mapFabricPt(u1, v1, group, output.tileSizeMm, mipCanvas.width), s01 = mapFabricPt(u0, v1, group, output.tileSizeMm, mipCanvas.width);
             drawTexturedTriangle(lCtx, pattern, d00, d10, d11, s00, s10, s11, expandPx);
             drawTexturedTriangle(lCtx, pattern, d00, d11, d01, s00, s11, s01, expandPx);
           }
         }
       }
     }
-  } else if (patternType !== 'plain' && tileCanvas) {
-    const pattern = lCtx.createPattern(tileCanvas, 'repeat');
+  } else if (patternType !== 'plain' && tileMips && tileMips.length > 0) {
+    const tilePx = Math.max(1.2, width * (output.tileSizeMm / OBIAGE_LOGICAL_WIDTH_MM) * (group.scale / 100));
+    const mipCanvas = pickMipCanvas(tileMips, tilePx);
+    const pattern = lCtx.createPattern(mipCanvas, 'repeat');
     if (pattern) {
-      const k = Math.max(4, width * (output.tileSizeMm / OBIAGE_LOGICAL_WIDTH_MM) * (group.scale / 100)) / tileCanvas.width;
-      const drawSpan = Math.ceil(Math.hypot(width, height)) / k + tileCanvas.width;
+      const k = tilePx / mipCanvas.width;
+      const drawSpan = Math.ceil(Math.hypot(width, height)) / k + mipCanvas.width;
       lCtx.save();
       lCtx.translate(width / 2, height / 2);
       lCtx.rotate(((group.flatRot + group.texRot) * Math.PI) / 180);
       lCtx.translate((group.shiftX / 100) * width * 0.25, (group.shiftY / 100) * height * 0.25);
-      lCtx.scale(k, k); lCtx.translate(-tileCanvas.width / 2, -tileCanvas.height / 2);
+      lCtx.scale(k, k); lCtx.translate(-mipCanvas.width / 2, -mipCanvas.height / 2);
       lCtx.fillStyle = pattern; lCtx.fillRect(-drawSpan, -drawSpan, drawSpan * 2, drawSpan * 2);
       lCtx.restore();
     }
@@ -565,12 +596,23 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-async function createPatternTileCanvas(output: ObiagePatternOutput, size: number): Promise<HTMLCanvasElement> {
+// 384 → 192 → 96 → 48 → 24 → 12 → 6px の多段階タイルを生成し、極小千鳥でのモアレを防ぐ
+async function createPatternTileMips(output: ObiagePatternOutput, baseSize: number): Promise<HTMLCanvasElement[]> {
   const img = await loadImage(output.svgDataUrl);
-  const c = document.createElement('canvas'); c.width = size; c.height = size;
-  const ctx = c.getContext('2d');
-  if (ctx) { ctx.fillStyle = output.bgColor; ctx.fillRect(0, 0, size, size); ctx.drawImage(img, 0, 0, size, size); }
-  return c;
+  const base = document.createElement('canvas'); base.width = baseSize; base.height = baseSize;
+  const ctx = base.getContext('2d');
+  if (ctx) { ctx.fillStyle = output.bgColor; ctx.fillRect(0, 0, baseSize, baseSize); ctx.drawImage(img, 0, 0, baseSize, baseSize); }
+  const mips: HTMLCanvasElement[] = [base];
+  let prev = base;
+  while (prev.width >= 12) {
+    const nextSize = Math.floor(prev.width / 2);
+    const next = document.createElement('canvas'); next.width = nextSize; next.height = nextSize;
+    const nCtx = next.getContext('2d');
+    if (nCtx) { nCtx.imageSmoothingEnabled = true; nCtx.imageSmoothingQuality = 'high'; nCtx.drawImage(prev, 0, 0, nextSize, nextSize); }
+    mips.push(next);
+    prev = next;
+  }
+  return mips;
 }
 
 async function renderObiageCompositePngDataUrl(params: {
@@ -585,21 +627,21 @@ async function renderObiageCompositePngDataUrl(params: {
   const width = Math.max(1, Math.round(natW * k)), height = Math.max(1, Math.round(natH * k));
   const rawCanvas = document.createElement('canvas'); rawCanvas.width = width; rawCanvas.height = height;
   const scratch = document.createElement('canvas');
-  const tileCache = new Map<string, HTMLCanvasElement>();
+  const tileCache = new Map<string, HTMLCanvasElement[]>();
   try {
     const ctx = rawCanvas.getContext('2d');
     if (!ctx) throw new Error('合成用キャンバスの初期化に失敗しました。');
     for (let i = 0; i < ordered.length; i += 1) {
       const layer = ordered[i];
       const group = groups.find((g) => g.id === layer.groupId) ?? groups[0];
-      let tileCanvas: HTMLCanvasElement | null = null;
+      let tileMips: HTMLCanvasElement[] | null = null;
       if (layer.patternType !== 'plain') {
         const key = layer.output.svgDataUrl + '|' + layer.output.bgColor;
-        tileCanvas = tileCache.get(key) ?? null;
-        if (!tileCanvas) { tileCanvas = await createPatternTileCanvas(layer.output, TILE_CANVAS_SIZE); tileCache.set(key, tileCanvas); }
+        tileMips = tileCache.get(key) ?? null;
+        if (!tileMips) { tileMips = await createPatternTileMips(layer.output, TILE_CANVAS_SIZE); tileCache.set(key, tileMips); }
       }
       drawPerspectiveLayer({
-        targetCtx: ctx, scratch, width, height, maskImg: loadedImgs[i], tileCanvas,
+        targetCtx: ctx, scratch, width, height, maskImg: loadedImgs[i], tileMips,
         patternType: layer.patternType, output: layer.output, group,
         fillMissingBg: true, perspEnabled, isBack: layer.isBack, backDesatPct,
         applyDesat: true, shadingOpacity, applyShading: true,
@@ -617,13 +659,13 @@ async function renderObiageCompositePngDataUrl(params: {
     out.width = 0; out.height = 0;
     return dataUrl;
   } finally {
-    tileCache.forEach((c) => { c.width = 0; c.height = 0; });
+    tileCache.forEach((mips) => mips.forEach((c) => { c.width = 0; c.height = 0; }));
     scratch.width = 0; scratch.height = 0;
     rawCanvas.width = 0; rawCanvas.height = 0;
   }
 }
 
-function PatternGlyph({ type }: { type: ExtendedPatternType }) {
+function PatternGlyph({ type }: { type: SharedPatternType }) {
   if (type === 'plain') return <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true"><rect x="2" y="2" width="12" height="12" /></svg>;
   if (type === 'stripe') return <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="2" height="12" /><rect x="7" y="2" width="2" height="12" /><rect x="12" y="2" width="2" height="12" /></svg>;
   if (type === 'dot') return <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.5" /><circle cx="12" cy="4" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="4" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /></svg>;
@@ -640,9 +682,9 @@ function PatternGlyph({ type }: { type: ExtendedPatternType }) {
 }
 
 function ObiageWarpedCanvas({
-  maskImg, tileCanvas, layer, group, fillMissingBg, perspEnabled, maxRenderSize,
+  maskImg, tileMips, layer, group, fillMissingBg, perspEnabled, maxRenderSize,
 }: {
-  maskImg: HTMLImageElement; tileCanvas: HTMLCanvasElement | null; layer: ObiageRenderLayer;
+  maskImg: HTMLImageElement; tileMips: HTMLCanvasElement[] | null; layer: ObiageRenderLayer;
   group: ObiageLayerGroupSpec; fillMissingBg: boolean; perspEnabled: boolean; maxRenderSize: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -661,12 +703,12 @@ function ObiageWarpedCanvas({
       ctx.clearRect(0, 0, targetW, targetH);
       drawPerspectiveLayer({
         targetCtx: ctx, scratch: scratchRef.current as HTMLCanvasElement, width: targetW, height: targetH,
-        maskImg, tileCanvas, patternType: layer.patternType, output: layer.output, group,
+        maskImg, tileMips, patternType: layer.patternType, output: layer.output, group,
         fillMissingBg, perspEnabled, isBack: false, backDesatPct: 0, applyDesat: false, shadingOpacity: 0, applyShading: false,
       });
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, [maskImg, tileCanvas, layer.patternType, layer.output, group, fillMissingBg, perspEnabled, maxRenderSize]);
+  }, [maskImg, tileMips, layer.patternType, layer.output, group, fillMissingBg, perspEnabled, maxRenderSize]);
   return <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" />;
 }
 
@@ -736,12 +778,12 @@ function ObiageQuadOverlay({
 }
 
 function ObiagePreviewStage({
-  layers, groups, maskImages, tileCanvases, shadingOpacity, backDesatPct, perspEnabled,
+  layers, groups, maskImages, tileMipCache, shadingOpacity, backDesatPct, perspEnabled,
   isolateGroupId, showMeshOverlay, activeGroupId, onSelectGroup, onUpdateCorner,
   zoomFactor, maxRenderSize, onImageError,
 }: {
   layers: ObiageRenderLayer[]; groups: ObiageLayerGroupSpec[]; maskImages: Record<string, HTMLImageElement>;
-  tileCanvases: Record<string, HTMLCanvasElement>; shadingOpacity: number; backDesatPct: number; perspEnabled: boolean;
+  tileMipCache: Record<string, HTMLCanvasElement[]>; shadingOpacity: number; backDesatPct: number; perspEnabled: boolean;
   isolateGroupId: ObiageLayerGroupId | null; showMeshOverlay: boolean; activeGroupId: ObiageLayerGroupId;
   onSelectGroup: (id: ObiageLayerGroupId) => void;
   onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => void;
@@ -756,14 +798,14 @@ function ObiagePreviewStage({
       : { transform: 'scale(' + zoomFactor + ') translateY(' + PREVIEW_STAGE_OFFSET_Y + '%)', transformOrigin: 'center center' };
 
   return (
-    <div className={'relative aspect-square h-full max-w-full mx-auto bg-white ' + (showMeshOverlay ? 'overflow-visible' : 'overflow-hidden')}>
+    <div className={'relative aspect-square h-full max-h-full max-w-full mx-auto bg-white ' + (showMeshOverlay ? 'overflow-visible' : 'overflow-hidden')}>
       <div className="absolute inset-0" style={stageTransform}>
         <div className="pointer-events-none absolute inset-0">
           {ordered.map((layer) => {
             const group = groups.find((g) => g.id === layer.groupId) ?? groups[0];
             const maskImg = maskImages[layer.src];
-            const tileCanvas = tileCanvases[layer.output.svgDataUrl + '|' + layer.output.bgColor] ?? null;
-            const canDrawCanvas = Boolean(maskImg) && (layer.patternType === 'plain' || Boolean(tileCanvas));
+            const tileMips = tileMipCache[layer.output.svgDataUrl + '|' + layer.output.bgColor] ?? null;
+            const canDrawCanvas = Boolean(maskImg) && (layer.patternType === 'plain' || Boolean(tileMips && tileMips.length > 0));
             const maskUrl = 'url("' + layer.src + '")';
             const maskStyle: CSSProperties = {
               WebkitMaskImage: maskUrl, maskImage: maskUrl, WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat',
@@ -780,7 +822,7 @@ function ObiagePreviewStage({
                 {showMeshOverlay && <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-25" style={{ ...maskStyle, backgroundColor: '#737373' }} />}
                 {canDrawCanvas && maskImg ? (
                   <div className="pointer-events-none absolute inset-0 h-full w-full" style={backFilterStyle}>
-                    <ObiageWarpedCanvas maskImg={maskImg} tileCanvas={tileCanvas} layer={layer} group={group} fillMissingBg={!showMeshOverlay} perspEnabled={perspEnabled} maxRenderSize={maxRenderSize} />
+                    <ObiageWarpedCanvas maskImg={maskImg} tileMips={tileMips} layer={layer} group={group} fillMissingBg={!showMeshOverlay} perspEnabled={perspEnabled} maxRenderSize={maxRenderSize} />
                     {layer.isBack && backVeilOpacity > 0 && <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" style={{ ...maskStyle, backgroundColor: '#f8f8f8', opacity: backVeilOpacity }} />}
                   </div>
                 ) : (
@@ -956,22 +998,52 @@ function ObiageMeshAdjustPanel({
   );
 }
 
+function HoundstoothScaleSlider({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (mm: number) => void;
+}) {
+  const idx = findClosestHoundstoothIndex(value);
+  const maxIdx = HOUNDSTOOTH_MM_STEPS.length - 1;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-neutral-700">千鳥1柄の大きさ</span>
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={() => onChange(HOUNDSTOOTH_MM_STEPS[Math.max(0, idx - 1)])} className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100" aria-label="千鳥を細かくする">−</button>
+          <span className="min-w-[50px] text-center font-mono text-[12px] font-medium tabular-nums">{fmtMm(value)}mm</span>
+          <button type="button" onClick={() => onChange(HOUNDSTOOTH_MM_STEPS[Math.min(maxIdx, idx + 1)])} className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100" aria-label="千鳥を大きくする">＋</button>
+        </div>
+      </div>
+      <input type="range" min={0} max={maxIdx} step={1} value={idx} onChange={(e) => onChange(HOUNDSTOOTH_MM_STEPS[Number(e.target.value)])} className="lab-slider" />
+      <div className="flex justify-between text-[9.5px] text-neutral-400">
+        <span>← 極小（遠目無地風）</span>
+        <span>小千鳥</span>
+        <span>大千鳥 →</span>
+      </div>
+    </div>
+  );
+}
+
 function StepperSlider({
   label, value, unit, min, max, step = 1, onChange,
 }: {
   label: string; value: number; unit: string; min: number; max: number; step?: number; onChange: (v: number) => void;
 }) {
+  const shown = unit === '×2' ? value * 2 : value;
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-neutral-700">{label}</span>
         <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => onChange(Math.max(min, value - step))} className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100" aria-label={label + 'を減らす'}>−</button>
-          <span className="min-w-[46px] text-center font-mono text-[12px] font-medium tabular-nums">{unit === '×2' ? value * 2 : value}mm</span>
-          <button type="button" onClick={() => onChange(Math.min(max, value + step))} className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100" aria-label={label + 'を増やす'}>＋</button>
+          <button type="button" onClick={() => onChange(Math.round(Math.max(min, value - step) * 10) / 10)} className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100" aria-label={label + 'を減らす'}>−</button>
+          <span className="min-w-[50px] text-center font-mono text-[12px] font-medium tabular-nums">{fmtMm(shown)}mm</span>
+          <button type="button" onClick={() => onChange(Math.round(Math.min(max, value + step) * 10) / 10)} className="h-7 w-7 border border-neutral-300 bg-white text-sm leading-none hover:border-neutral-950 active:bg-neutral-100" aria-label={label + 'を増やす'}>＋</button>
         </div>
       </div>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="lab-slider" />
+      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} className="lab-slider" />
     </div>
   );
 }
@@ -1062,7 +1134,7 @@ export default function ObiagePage() {
     center: { ...DEFAULT_TRICOLOR_BLOCKS.center },
     sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB },
   });
-  const [singlePattern, setSinglePattern] = useState<ExtendedPatternState>({ ...DEFAULT_SINGLE_PATTERN });
+  const [singlePattern, setSinglePattern] = useState<SharedPatternState>({ ...DEFAULT_SINGLE_PATTERN });
   const [groups, setGroups] = useState<ObiageLayerGroupSpec[]>(() => cloneGroups(INITIAL_OBIAGE_GROUPS));
   const [perspEnabled, setPerspEnabled] = useState<boolean>(true);
   const [backDesatPct, setBackDesatPct] = useState<number>(INITIAL_BACK_DESAT_PCT);
@@ -1076,7 +1148,7 @@ export default function ObiagePage() {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   const [maskImages, setMaskImages] = useState<Record<string, HTMLImageElement>>({});
-  const [tileCanvases, setTileCanvases] = useState<Record<string, HTMLCanvasElement>>({});
+  const [tileMipCache, setTileMipCache] = useState<Record<string, HTMLCanvasElement[]>>({});
   const [openPaletteFor, setOpenPaletteFor] = useState<'bg' | 'pattern'>('bg');
   const [desktopPaletteOpen, setDesktopPaletteOpen] = useState<boolean>(false);
   const [colorQuery, setColorQuery] = useState<string>('');
@@ -1133,13 +1205,13 @@ export default function ObiagePage() {
       if (isPatternSyncEnabled()) {
         const shared = loadSharedPattern();
         if (shared && shared.sourceItem !== 'obiage') {
-          const clean = sanitizeExtendedState(shared, DEFAULT_SINGLE_PATTERN);
+          const clean = sanitizeSharedState(shared, DEFAULT_SINGLE_PATTERN);
           setMode('tricolor');
           setActiveZone('center');
           setTricolorBlocks({
-            sideA: createPlainSharedPattern(OBIAGE_DEFAULT_END_HEX) as ExtendedPatternState,
+            sideA: createPlainSharedPattern(OBIAGE_DEFAULT_END_HEX),
             center: clean,
-            sideB: createPlainSharedPattern(OBIAGE_DEFAULT_END_HEX) as ExtendedPatternState,
+            sideB: createPlainSharedPattern(OBIAGE_DEFAULT_END_HEX),
           });
           setSinglePattern(clean);
           setSyncNotice('他アイテムの柄を中央に引き継ぎました（両端は生成り）');
@@ -1194,22 +1266,22 @@ export default function ObiagePage() {
     renderLayers.forEach((l) => {
       if (l.patternType === 'plain') return;
       const key = l.output.svgDataUrl + '|' + l.output.bgColor;
-      if (!tileCanvases[key]) needed.set(key, l.output);
+      if (!tileMipCache[key]) needed.set(key, l.output);
     });
     needed.forEach((output, key) => {
-      createPatternTileCanvas(output, TILE_CANVAS_SIZE).then((canvas) => {
+      createPatternTileMips(output, TILE_CANVAS_SIZE).then((mips) => {
         if (!cancelled) {
-          setTileCanvases((prev) => {
+          setTileMipCache((prev) => {
             if (prev[key]) return prev;
-            const next = Object.keys(prev).length > 36 ? {} : { ...prev };
-            next[key] = canvas;
+            const next = Object.keys(prev).length > 24 ? {} : { ...prev };
+            next[key] = mips;
             return next;
           });
         }
       }).catch(() => {});
     });
     return () => { cancelled = true; };
-  }, [renderLayers, tileCanvases]);
+  }, [renderLayers, tileMipCache]);
 
   const missingImages = useMemo(() => renderLayers.map((l) => l.src).filter((s) => Boolean(failedSrcs[s])), [renderLayers, failedSrcs]);
   const shadingOpacity = SHADING_OPACITY[shadingMode];
@@ -1217,10 +1289,10 @@ export default function ObiagePage() {
 
   const printInput = useMemo<ObiageTricolorPrintInput>(() => ({
     mode,
-    single: singlePattern as SharedPatternState,
-    sideA: tricolorBlocks.sideA as SharedPatternState,
-    center: tricolorBlocks.center as SharedPatternState,
-    sideB: tricolorBlocks.sideB as SharedPatternState,
+    single: singlePattern,
+    sideA: tricolorBlocks.sideA,
+    center: tricolorBlocks.center,
+    sideB: tricolorBlocks.sideB,
   }), [mode, singlePattern, tricolorBlocks]);
 
   const buildSpecUrl = useCallback((): string => {
@@ -1253,11 +1325,11 @@ export default function ObiagePage() {
     return lines.join('\n');
   }, [mode, tricolorOutputs, singleOutput, backDesatPct, memo, printDims]);
 
-  const publishShared = (pat: ExtendedPatternState) => {
-    if (isPatternSyncEnabled()) saveSharedPattern(pat as SharedPatternState, 'obiage');
+  const publishShared = (pat: SharedPatternState) => {
+    if (isPatternSyncEnabled()) saveSharedPattern(pat, 'obiage');
   };
 
-  const handleUpdateEditorState = (updater: (p: ExtendedPatternState) => ExtendedPatternState) => {
+  const handleUpdateEditorState = (updater: (p: SharedPatternState) => SharedPatternState) => {
     setSyncNotice(null);
     setSubmitResult(null);
     if (mode === 'single') {
@@ -1300,13 +1372,14 @@ export default function ObiagePage() {
     setSubmitResult(null);
   };
   const handleShuffleAll = () => {
-    const pool: ExtendedPatternType[] = ['plain', 'stripe', 'dot', 'grid', 'gingham', 'checker', 'houndstooth'];
+    const pool: SharedPatternType[] = ['plain', 'stripe', 'dot', 'grid', 'gingham', 'checker', 'houndstooth'];
+    const houndPool = [1.0, 1.8, 3.0, 4.5, 6.0, 10];
     const dirs: StripeDirection[] = ['vertical', 'horizontal', 'diagonal'];
     const h = pickRandomDistinctHexes(6);
-    const mk = (bg: string, pat: string): ExtendedPatternState => {
+    const mk = (bg: string, pat: string): SharedPatternState => {
       const pt = pool[randomInt(0, pool.length - 1)];
-      const mm = pt === 'dot' ? randomInt(3, 7) : pt === 'houndstooth' ? randomInt(8, 28) : randomInt(3, 12);
-      return mkPat(pt, bg, pat, mm, randomInt(4, 14), dirs[randomInt(0, 2)], randomInt(0, 1) === 0 ? 'staggered' : 'grid');
+      const mm = pt === 'dot' ? randomInt(3, 6) : pt === 'houndstooth' ? houndPool[randomInt(0, houndPool.length - 1)] : pt === 'checker' ? randomInt(4, 12) : randomInt(3, 10);
+      return mkPat(pt, bg, pat, mm, randomInt(4, 12), dirs[randomInt(0, 2)], randomInt(0, 1) === 0 ? 'staggered' : 'grid');
     };
     const next = { sideA: mk(h[0], h[1]), center: mk(h[2], h[3]), sideB: mk(h[4], h[5]) };
     setSyncNotice(null);
@@ -1480,7 +1553,12 @@ export default function ObiagePage() {
             key={opt.value} type="button" aria-pressed={activeEditorState.patternType === opt.value}
             onClick={() => {
               handleUpdateEditorState((p) => {
-                const nextMm = opt.value === 'houndstooth' && p.patternType !== 'houndstooth' && p.primaryMm < 6 ? 15 : p.primaryMm;
+                let nextMm = p.primaryMm;
+                if (opt.value === 'houndstooth' && p.patternType !== 'houndstooth') {
+                  nextMm = OBIAGE_DEFAULT_HOUNDSTOOTH_MM;
+                } else if (opt.value !== 'houndstooth' && p.primaryMm < 1) {
+                  nextMm = 4;
+                }
                 return { ...p, patternType: opt.value, primaryMm: nextMm };
               });
               if (opt.value === 'plain') setOpenPaletteFor('bg');
@@ -1512,49 +1590,46 @@ export default function ObiagePage() {
   const renderSizeControls = () => {
     if (activeEditorState.patternType === 'plain') return null;
     const isHoundstooth = activeEditorState.patternType === 'houndstooth';
-    const isSingleSlider = activeEditorState.patternType === 'checker' || isHoundstooth;
+    const isChecker = activeEditorState.patternType === 'checker';
     return (
       <div className="space-y-3 border-t border-neutral-200 pt-3">
         <div className="flex justify-between items-baseline">
           <span className="text-[11px] font-medium text-neutral-900">寸法（mm目安）</span>
-          <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums">REPEAT {activeEditorOutput.tileSizeMm}mm</span>
+          <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums">REPEAT {fmtMm(activeEditorOutput.tileSizeMm)}mm</span>
         </div>
-        {isHoundstooth && (
-          <div className="grid grid-cols-3 gap-1.5">
-            {HOUNDSTOOTH_QUICK_MM.map((preset) => {
-              const active = Math.abs(activeEditorState.primaryMm - preset.mm) <= 1;
-              return (
-                <button key={preset.label} type="button" onClick={() => handleUpdateEditorState((p) => ({ ...p, primaryMm: preset.mm }))} className={'py-1 text-[10px] border ' + (active ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-950')}>{preset.label}</button>
-              );
-            })}
-          </div>
-        )}
-        <StepperSlider
-          label={
-            activeEditorState.patternType === 'dot'
-              ? '水玉の直径'
-              : isHoundstooth
-                ? '千鳥1柄の大きさ'
-                : activeEditorState.patternType === 'checker'
-                  ? '1マスの大きさ'
-                  : '線の太さ'
-          }
-          value={activeEditorState.primaryMm}
-          unit={activeEditorState.patternType === 'dot' ? '×2' : ''}
-          min={isSingleSlider ? 2 : 1}
-          max={isHoundstooth ? 120 : activeEditorState.patternType === 'dot' ? 30 : activeEditorState.patternType === 'checker' ? 60 : 40}
-          step={isHoundstooth ? 2 : 1}
-          onChange={(v) => handleUpdateEditorState((p) => ({ ...p, primaryMm: v }))}
-        />
-        {!isSingleSlider && (
-          <StepperSlider
-            label="間隔（余白）"
-            value={activeEditorState.secondaryMm}
-            unit=""
-            min={0}
-            max={60}
-            onChange={(v) => handleUpdateEditorState((p) => ({ ...p, secondaryMm: v }))}
+        {isHoundstooth ? (
+          <HoundstoothScaleSlider
+            value={activeEditorState.primaryMm}
+            onChange={(v) => handleUpdateEditorState((p) => ({ ...p, primaryMm: v }))}
           />
+        ) : (
+          <React.Fragment>
+            <StepperSlider
+              label={
+                activeEditorState.patternType === 'dot'
+                  ? '水玉の直径'
+                  : isChecker
+                    ? '1マスの大きさ'
+                    : '線の太さ'
+              }
+              value={activeEditorState.primaryMm}
+              unit={activeEditorState.patternType === 'dot' ? '×2' : ''}
+              min={1}
+              max={activeEditorState.patternType === 'dot' ? 30 : isChecker ? 60 : 40}
+              step={isChecker ? 0.5 : 1}
+              onChange={(v) => handleUpdateEditorState((p) => ({ ...p, primaryMm: v }))}
+            />
+            {!isChecker && (
+              <StepperSlider
+                label="間隔（余白）"
+                value={activeEditorState.secondaryMm}
+                unit=""
+                min={0}
+                max={60}
+                onChange={(v) => handleUpdateEditorState((p) => ({ ...p, secondaryMm: v }))}
+              />
+            )}
+          </React.Fragment>
         )}
       </div>
     );
@@ -1633,7 +1708,7 @@ export default function ObiagePage() {
       </div>
       <div>
         <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前</label>
-        <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => setTitle(e.target.value)} placeholder="例：漆黒の千鳥格子帯揚げ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
+        <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => setTitle(e.target.value)} placeholder="例：漆黒小千鳥の帯揚げ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
       </div>
       <div>
         <label htmlFor={idPrefix + '-memo'} className="block font-mono text-[9px] text-neutral-400 mb-1">NOTE / ご希望メモ（任意）</label>
@@ -1713,7 +1788,7 @@ export default function ObiagePage() {
 
             <div className={'relative bg-white p-0 overflow-hidden transition-all duration-150 lg:w-full lg:h-auto lg:max-h-none lg:aspect-square ' + mobilePreviewWrapClass}>
               <ObiagePreviewStage
-                layers={renderLayers} groups={groups} maskImages={maskImages} tileCanvases={tileCanvases}
+                layers={renderLayers} groups={groups} maskImages={maskImages} tileMipCache={tileMipCache}
                 shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
                 isolateGroupId={showAdjustPanel && isolateActive ? activeGroupId : null}
                 showMeshOverlay={debugAllowed && showAdjustPanel && perspEnabled}
@@ -1878,7 +1953,7 @@ export default function ObiagePage() {
             </div>
             <div className="w-full max-w-[560px] aspect-square bg-white relative overflow-hidden">
               <ObiagePreviewStage
-                layers={renderLayers} groups={groups} maskImages={maskImages} tileCanvases={tileCanvases}
+                layers={renderLayers} groups={groups} maskImages={maskImages} tileMipCache={tileMipCache}
                 shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
                 isolateGroupId={null} showMeshOverlay={false} activeGroupId={activeGroupId}
                 onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
