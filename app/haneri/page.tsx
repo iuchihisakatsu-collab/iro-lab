@@ -16,12 +16,21 @@ import {
 } from '../lib/sharedPattern';
 import type { SharedPatternState, SharedPatternType } from '../lib/sharedPattern';
 import {
+  DEFAULT_STAMP_HEIGHT_CM,
+  DEFAULT_STAMP_MARGIN_END_CM,
+  DEFAULT_STAMP_WIDTH_CM,
   buildPatternTile,
   exportSinglePrintPng,
   exportSinglePrintSvg,
   getPrintDimensions,
+  renderPrintStampPreviewDataUrl,
 } from '../lib/printExport';
-import type { PatternTileInfo } from '../lib/printExport';
+import type {
+  PatternTileInfo,
+  PrintStampOptions,
+  PrintStampPosition,
+  PrintStampTheme,
+} from '../lib/printExport';
 import type { DotLayout, StripeDirection } from '../utils/geometricPatterns';
 
 type HaneriLayerId = 'haneri01' | 'haneri02' | 'haneri03';
@@ -60,6 +69,11 @@ interface SpecTokenPayload {
   p: SharedPatternState;
   t?: string;
   id?: string;
+  se?: 0 | 1;
+  st?: PrintStampTheme;
+  sp?: PrintStampPosition;
+  fs?: string;
+  ym?: string;
 }
 
 // page.tsx のため export は付けず、調整後にこの配列を上書きして確定する（?debug=1 で微調整可能）
@@ -108,6 +122,10 @@ const HANERI_LOGICAL_WIDTH_MM = 320;
 const TILE_CANVAS_SIZE = 384;
 const QUICK_ROT_DEGREES: number[] = [-90, 0, 90, 180];
 
+// 落款プレートの仮見本表示（顧客画面プレビュー専用・未入力時の原稿出力には使わない）
+const SAMPLE_FORMAL_SERIAL = '202701-001';
+const SAMPLE_PROD_YEAR_MONTH = '2027.02';
+
 // 左半分で極小（0.5mm＝1リピート1mm・遠目無地風）〜小千鳥（5.5mm）を細かく狙える非線形ステップ
 const HOUNDSTOOTH_MM_STEPS: readonly number[] = [
   0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0,
@@ -152,6 +170,17 @@ const PATTERN_LABELS: Record<SharedPatternType, string> = {
   gingham: 'ギンガム',
   checker: '市松',
   houndstooth: '千鳥格子',
+};
+
+const STAMP_THEME_LABELS: Record<PrintStampTheme, string> = {
+  light: '生成白地×墨',
+  dark: '墨地×生成白',
+  auto: '自動反転',
+};
+
+const STAMP_POSITION_LABELS: Record<PrintStampPosition, string> = {
+  bottom: '下端側',
+  top: '上端側',
 };
 
 const COLOR_FAMILIES: Array<{ id: ColorFamily; label: string }> = [
@@ -471,10 +500,21 @@ function decodeSpecToken(token: string): SpecTokenPayload | null {
       unknown
     >;
     if (!o || typeof o !== 'object') return null;
+
+    const se: 0 | 1 = o.se === 0 ? 0 : 1;
+    const st: PrintStampTheme =
+      o.st === 'dark' || o.st === 'auto' ? o.st : 'light';
+    const sp: PrintStampPosition = o.sp === 'top' ? 'top' : 'bottom';
+
     return {
       p: sanitizeSharedState(o.p, DEFAULT_PATTERN_STATE),
       t: typeof o.t === 'string' ? o.t : undefined,
       id: typeof o.id === 'string' ? o.id : undefined,
+      se,
+      st,
+      sp,
+      fs: typeof o.fs === 'string' ? o.fs.slice(0, 32) : undefined,
+      ym: typeof o.ym === 'string' ? o.ym.slice(0, 16) : undefined,
     };
   } catch {
     return null;
@@ -1518,6 +1558,18 @@ export default function HaneriPage() {
   const [isPrintMode, setIsPrintMode] = useState<boolean>(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
+  // 落款プレート刻印設定（顧客UI＋工場PC ?print=1 共通）
+  const [stampEnabled, setStampEnabled] = useState<boolean>(true);
+  const [stampTheme, setStampTheme] = useState<PrintStampTheme>('light');
+  const [stampPosition, setStampPosition] =
+    useState<PrintStampPosition>('bottom');
+  const [formalSerial, setFormalSerial] = useState<string>('');
+  const [prodYearMonth, setProdYearMonth] = useState<string>('');
+  const [stampPreviewUrl, setStampPreviewUrl] = useState<string | null>(null);
+  const [printStampPreviewUrl, setPrintStampPreviewUrl] = useState<
+    string | null
+  >(null);
+
   const [openPaletteFor, setOpenPaletteFor] = useState<'bg' | 'pattern'>('bg');
   const [desktopPaletteOpen, setDesktopPaletteOpen] = useState<boolean>(false);
   const [colorQuery, setColorQuery] = useState<string>('');
@@ -1575,6 +1627,11 @@ export default function HaneriPage() {
           setPattern(decoded.p);
           if (decoded.t) setTitle(decoded.t);
           if (decoded.id) setSerialNumber(decoded.id);
+          if (decoded.se !== undefined) setStampEnabled(decoded.se === 1);
+          if (decoded.st) setStampTheme(decoded.st);
+          if (decoded.sp) setStampPosition(decoded.sp);
+          if (decoded.fs) setFormalSerial(decoded.fs);
+          if (decoded.ym) setProdYearMonth(decoded.ym);
           setIsPrintMode(printFlag);
           return () => {
             if (copyTimerRef.current !== null)
@@ -1623,6 +1680,82 @@ export default function HaneriPage() {
   const activeStageZoom =
     debugAllowed && showAdjustPanel ? 1 : PREVIEW_STAGE_ZOOM;
 
+  // 原稿出力用（未入力時は誤印字防止のため日付省略・番号は仮IDへフォールバック）
+  const stampOptionsForPrint = useMemo<PrintStampOptions>(
+    () => ({
+      enabled: stampEnabled,
+      formalSerial: formalSerial.trim() || undefined,
+      title: trimmedTitle,
+      prodYearMonth: prodYearMonth.trim() || undefined,
+      position: stampPosition,
+      theme: stampTheme,
+    }),
+    [
+      stampEnabled,
+      formalSerial,
+      trimmedTitle,
+      prodYearMonth,
+      stampPosition,
+      stampTheme,
+    ]
+  );
+
+  // 顧客画面見本用（未入力の番号・年月は仮見本を表示して完成イメージを伝える）
+  const stampOptionsForPreview = useMemo<PrintStampOptions>(
+    () => ({
+      enabled: stampEnabled,
+      formalSerial: formalSerial.trim() || SAMPLE_FORMAL_SERIAL,
+      title: trimmedTitle,
+      prodYearMonth: prodYearMonth.trim() || SAMPLE_PROD_YEAR_MONTH,
+      position: stampPosition,
+      theme: stampTheme,
+    }),
+    [
+      stampEnabled,
+      formalSerial,
+      trimmedTitle,
+      prodYearMonth,
+      stampPosition,
+      stampTheme,
+    ]
+  );
+
+  useEffect(() => {
+    if (!stampEnabled) {
+      setStampPreviewUrl(null);
+      return;
+    }
+    const url = renderPrintStampPreviewDataUrl({
+      itemId: 'haneri',
+      serialNumber: serialNumber || 'IRO-HNR',
+      targetBandBgColor: pattern.bgColor,
+      stamp: stampOptionsForPreview,
+      previewDpi: 150,
+    });
+    setStampPreviewUrl(url);
+  }, [stampEnabled, serialNumber, pattern.bgColor, stampOptionsForPreview]);
+
+  useEffect(() => {
+    if (!isPrintMode || !stampEnabled) {
+      setPrintStampPreviewUrl(null);
+      return;
+    }
+    const url = renderPrintStampPreviewDataUrl({
+      itemId: 'haneri',
+      serialNumber: serialNumber || 'IRO-HNR',
+      targetBandBgColor: pattern.bgColor,
+      stamp: stampOptionsForPrint,
+      previewDpi: 120,
+    });
+    setPrintStampPreviewUrl(url);
+  }, [
+    isPrintMode,
+    stampEnabled,
+    serialNumber,
+    pattern.bgColor,
+    stampOptionsForPrint,
+  ]);
+
   // タブに応じてスマホ時のプレビュー高さを調整し、操作エリアの狭さを解消
   const mobilePreviewWrapClass =
     mobilePreviewMode === 'large'
@@ -1640,10 +1773,45 @@ export default function HaneriPage() {
       p: pattern,
       t: trimmedTitle,
       id: serialNumber || 'IRO-HNR',
+      se: stampEnabled ? 1 : 0,
+      st: stampTheme,
+      sp: stampPosition,
+      fs: formalSerial.trim() || undefined,
+      ym: prodYearMonth.trim() || undefined,
     });
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     return origin + '/haneri?print=1&spec=' + token;
-  }, [pattern, trimmedTitle, serialNumber]);
+  }, [
+    pattern,
+    trimmedTitle,
+    serialNumber,
+    stampEnabled,
+    stampTheme,
+    stampPosition,
+    formalSerial,
+    prodYearMonth,
+  ]);
+
+  const stampSummaryLine = useMemo(() => {
+    if (!stampEnabled) return '落款プレート刻印: なし';
+    const parts = [
+      STAMP_THEME_LABELS[stampTheme],
+      STAMP_POSITION_LABELS[stampPosition] +
+        '・端から' +
+        String(DEFAULT_STAMP_MARGIN_END_CM) +
+        'cm内側',
+      String(DEFAULT_STAMP_WIDTH_CM) + '×' + String(DEFAULT_STAMP_HEIGHT_CM) + 'cm',
+    ];
+    if (formalSerial.trim()) parts.push('正式シリアル ' + formalSerial.trim());
+    if (prodYearMonth.trim()) parts.push('製作年月 ' + prodYearMonth.trim());
+    return '落款プレート刻印: あり（' + parts.join(' / ') + '）';
+  }, [
+    stampEnabled,
+    stampTheme,
+    stampPosition,
+    formalSerial,
+    prodYearMonth,
+  ]);
 
   const fullSpecSummary = useMemo(() => {
     const lines = [
@@ -1660,10 +1828,11 @@ export default function HaneriPage() {
         String(printDims.heightPx) +
         ' px）',
       patternOutput.specSummary,
+      stampSummaryLine,
     ];
     if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
-  }, [printDims, patternOutput, memo]);
+  }, [printDims, patternOutput, stampSummaryLine, memo]);
 
   const publishShared = (next: SharedPatternState) => {
     if (isPatternSyncEnabled()) {
@@ -1845,7 +2014,13 @@ export default function HaneriPage() {
         itemId: 'haneri',
         pattern,
         serialNumber: serialNumber || 'IRO-HNR',
+        stamp: stampOptionsForPrint,
       });
+      const stampNote = stampEnabled
+        ? ' ／ 刻印: ' +
+          (formalSerial.trim() || serialNumber || 'IRO-HNR') +
+          (prodYearMonth.trim() ? '・' + prodYearMonth.trim() : '・日付なし')
+        : ' ／ 刻印なし';
       setPrintMessage({
         kind: 'ok',
         text:
@@ -1855,7 +2030,9 @@ export default function HaneriPage() {
           String(d.heightPx) +
           'px / ' +
           String(d.dpi) +
-          'dpi）',
+          'dpi' +
+          stampNote +
+          '）',
       });
     } catch (e: unknown) {
       setPrintMessage({
@@ -1876,7 +2053,11 @@ export default function HaneriPage() {
         itemId: 'haneri',
         pattern,
         serialNumber: serialNumber || 'IRO-HNR',
+        stamp: stampOptionsForPrint,
       });
+      const stampNote = stampEnabled
+        ? ' ／ 刻印あり（本番はフォント差の起きないPNG推奨）'
+        : ' ／ 刻印なし';
       setPrintMessage({
         kind: 'ok',
         text:
@@ -1884,7 +2065,9 @@ export default function HaneriPage() {
           String(d.widthCm) +
           '×' +
           String(d.heightCm) +
-          'cm）',
+          'cm' +
+          stampNote +
+          '）',
       });
     } catch (e: unknown) {
       setPrintMessage({
@@ -2307,7 +2490,7 @@ export default function HaneriPage() {
     <div className="space-y-3.5">
       <div className="flex justify-between items-baseline">
         <span className="text-[11px] font-medium tracking-[0.06em] text-neutral-900">
-          名づける・お仕立て
+          名づける・落款刻印・お仕立て
         </span>
         <div className="flex items-center gap-2">
           {isMobile && mobileCompactPreview && (
@@ -2330,7 +2513,7 @@ export default function HaneriPage() {
           htmlFor={idPrefix + '-haneri-title'}
           className="block font-mono text-[9px] text-neutral-400 mb-1"
         >
-          NAME / この配色の名前
+          NAME / この配色の名前（落款プレートにも印字）
         </label>
         <input
           id={idPrefix + '-haneri-title'}
@@ -2342,6 +2525,149 @@ export default function HaneriPage() {
           placeholder="例：漆黒小千鳥の半襟"
           className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none"
         />
+      </div>
+
+      {/* 落款プレート風シリアル刻印：あり／なし切替＆作品名リアルタイム見本 */}
+      <div className="border border-neutral-200 bg-white p-3 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <div className="text-[11px] font-medium text-neutral-900">
+              落款プレート刻印（無料）
+            </div>
+            <div className="text-[9.5px] text-neutral-500">
+              着用時は隠れる端から {DEFAULT_STAMP_MARGIN_END_CM}cm 内側（
+              {DEFAULT_STAMP_WIDTH_CM}×{DEFAULT_STAMP_HEIGHT_CM}cm）に印字
+            </div>
+          </div>
+          <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200 shrink-0">
+            <button
+              type="button"
+              aria-pressed={stampEnabled}
+              onClick={() => {
+                setStampEnabled(true);
+                setSubmitResult(null);
+              }}
+              className={
+                'px-2.5 py-1 text-[10px] ' +
+                (stampEnabled
+                  ? 'bg-neutral-950 text-white font-medium'
+                  : 'text-neutral-600 hover:text-neutral-950')
+              }
+            >
+              刻印あり
+            </button>
+            <button
+              type="button"
+              aria-pressed={!stampEnabled}
+              onClick={() => {
+                setStampEnabled(false);
+                setSubmitResult(null);
+              }}
+              className={
+                'px-2.5 py-1 text-[10px] ' +
+                (!stampEnabled
+                  ? 'bg-neutral-950 text-white font-medium'
+                  : 'text-neutral-600 hover:text-neutral-950')
+              }
+            >
+              なし
+            </button>
+          </div>
+        </div>
+
+        {stampEnabled ? (
+          <React.Fragment>
+            {/* リアルタイム落款プレート見本 */}
+            <div
+              className="border border-neutral-200 px-3 py-3 flex flex-col items-center justify-center gap-1.5"
+              style={{ backgroundColor: pattern.bgColor }}
+            >
+              {stampPreviewUrl ? (
+                <img
+                  src={stampPreviewUrl}
+                  alt="落款プレート刻印の仕上がり見本"
+                  className="w-full max-w-[300px] h-auto block"
+                />
+              ) : (
+                <div className="py-3 text-[10px] text-neutral-500">
+                  見本を読み込み中...
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <span className="block font-mono text-[8.5px] text-neutral-400">
+                  PLATE COLOR / プレート配色
+                </span>
+                <div className="flex bg-neutral-100 p-0.5 border border-neutral-200">
+                  {(['light', 'dark', 'auto'] as const).map((th) => (
+                    <button
+                      key={th}
+                      type="button"
+                      onClick={() => {
+                        setStampTheme(th);
+                        setSubmitResult(null);
+                      }}
+                      className={
+                        'flex-1 py-1 text-[9.5px] ' +
+                        (stampTheme === th
+                          ? 'bg-white text-neutral-950 font-medium border border-neutral-200'
+                          : 'text-neutral-500 hover:text-neutral-900')
+                      }
+                    >
+                      {th === 'light'
+                        ? '白地×墨'
+                        : th === 'dark'
+                          ? '墨地×白'
+                          : '自動'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <span className="block font-mono text-[8.5px] text-neutral-400">
+                  POSITION / 配置する端
+                </span>
+                <div className="flex bg-neutral-100 p-0.5 border border-neutral-200">
+                  {(['bottom', 'top'] as const).map((pos) => (
+                    <button
+                      key={pos}
+                      type="button"
+                      onClick={() => {
+                        setStampPosition(pos);
+                        setSubmitResult(null);
+                      }}
+                      className={
+                        'flex-1 py-1 text-[9.5px] ' +
+                        (stampPosition === pos
+                          ? 'bg-white text-neutral-950 font-medium border border-neutral-200'
+                          : 'text-neutral-500 hover:text-neutral-900')
+                      }
+                    >
+                      {STAMP_POSITION_LABELS[pos]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[9.5px] text-neutral-500 leading-relaxed">
+              {formalSerial.trim() && prodYearMonth.trim()
+                ? '入力中の正式シリアル・製作年月を反映しています。'
+                : '※見本の番号（' +
+                  SAMPLE_FORMAL_SERIAL +
+                  '）と年月（' +
+                  SAMPLE_PROD_YEAR_MONTH +
+                  '）は仮表示です。締切後に正式な連番と製作年月を工房で刻印します。'}
+            </p>
+          </React.Fragment>
+        ) : (
+          <p className="text-[10px] text-neutral-500">
+            刻印を入れず、全面に柄のみをプリントします。
+          </p>
+        )}
       </div>
 
       <div>
@@ -2478,28 +2804,139 @@ export default function HaneriPage() {
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
       <LabHeader subtitle="半襟（27×160cm）× 伝統色114色 × 幾何学7柄" />
 
+      {/* 工場PC用 ?print=1 出力バー（正式シリアル・製作年月・刻印切替・出力前プレビュー） */}
       {isPrintMode && (
-        <div className="shrink-0 border-b border-neutral-950 bg-neutral-950 text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span>
-            プリント原稿出力モード：{printDims.widthCm}×{printDims.heightCm}cm /{' '}
-            {printDims.dpi}dpi 縦長（{printDims.widthPx}×{printDims.heightPx}px）
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={handleExportPrintPng}
-              disabled={isPrinting}
-              className="bg-white text-neutral-950 px-3 py-1 font-medium disabled:opacity-50"
-            >
-              {isPrinting ? '出力中...' : '原寸PNG出力'}
-            </button>
-            <button
-              type="button"
-              onClick={handleExportPrintSvg}
-              className="border border-white/60 px-3 py-1"
-            >
-              原寸SVG出力
-            </button>
+        <div className="shrink-0 border-b border-neutral-950 bg-neutral-950 text-white px-4 py-3 text-[11px] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              プリント原稿出力モード：{printDims.widthCm}×{printDims.heightCm}cm /{' '}
+              {printDims.dpi}dpi 縦長（{printDims.widthPx}×{printDims.heightPx}px）
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleExportPrintPng}
+                disabled={isPrinting}
+                className="bg-white text-neutral-950 px-3 py-1 font-medium disabled:opacity-50"
+              >
+                {isPrinting ? '出力中...' : '原寸PNG出力'}
+              </button>
+              <button
+                type="button"
+                onClick={handleExportPrintSvg}
+                className="border border-white/60 px-3 py-1"
+              >
+                原寸SVG出力
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-white/20">
+            <div className="space-y-1">
+              <span className="block font-mono text-[9px] text-neutral-300">
+                刻印
+              </span>
+              <div className="inline-flex border border-white/40">
+                <button
+                  type="button"
+                  onClick={() => setStampEnabled(true)}
+                  className={
+                    'px-2.5 py-1 text-[10.5px] ' +
+                    (stampEnabled
+                      ? 'bg-white text-neutral-950 font-medium'
+                      : 'text-white/80 hover:text-white')
+                  }
+                >
+                  あり
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStampEnabled(false)}
+                  className={
+                    'px-2.5 py-1 text-[10.5px] ' +
+                    (!stampEnabled
+                      ? 'bg-white text-neutral-950 font-medium'
+                      : 'text-white/80 hover:text-white')
+                  }
+                >
+                  なし
+                </button>
+              </div>
+            </div>
+
+            {stampEnabled && (
+              <React.Fragment>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="print-formal-serial"
+                    className="block font-mono text-[9px] text-neutral-300"
+                  >
+                    正式シリアル番号（例：202701-001）
+                  </label>
+                  <input
+                    id="print-formal-serial"
+                    type="text"
+                    value={formalSerial}
+                    onChange={(e) => setFormalSerial(e.target.value)}
+                    placeholder="202701-001"
+                    className="w-40 bg-white text-neutral-950 px-2.5 py-1 text-[12px] font-mono border border-white focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="print-prod-ym"
+                    className="block font-mono text-[9px] text-neutral-300"
+                  >
+                    製作年月（例：2027.02）
+                  </label>
+                  <input
+                    id="print-prod-ym"
+                    type="text"
+                    value={prodYearMonth}
+                    onChange={(e) => setProdYearMonth(e.target.value)}
+                    placeholder="2027.02"
+                    className="w-28 bg-white text-neutral-950 px-2.5 py-1 text-[12px] font-mono border border-white focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="print-stamp-title"
+                    className="block font-mono text-[9px] text-neutral-300"
+                  >
+                    作品名（修正可）
+                  </label>
+                  <input
+                    id="print-stamp-title"
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="漆黒小千鳥の半襟"
+                    className="w-44 bg-white text-neutral-950 px-2.5 py-1 text-[12px] border border-white focus:outline-none"
+                  />
+                </div>
+
+                {printStampPreviewUrl && (
+                  <div className="bg-white/10 p-1.5 border border-white/25">
+                    <img
+                      src={printStampPreviewUrl}
+                      alt="出力される落款プレート確認"
+                      className="h-11 w-auto block"
+                    />
+                  </div>
+                )}
+
+                <div className="text-[10px] text-neutral-300 space-y-0.5">
+                  {!formalSerial.trim() && (
+                    <div>※番号未入力時は仮ID（{serialNumber || 'IRO-HNR'}）を刻印</div>
+                  )}
+                  {!prodYearMonth.trim() && (
+                    <div>※年月未入力時は日付を印字しません（誤印字防止）</div>
+                  )}
+                </div>
+              </React.Fragment>
+            )}
           </div>
         </div>
       )}
@@ -2699,6 +3136,8 @@ export default function HaneriPage() {
                   {pattern.patternType !== 'plain'
                     ? '・柄色 ' + formatColorShort(pattern.patternColor)
                     : ''}
+                  {' / 落款刻印 '}
+                  {stampEnabled ? 'あり（無料）' : 'なし'}
                 </div>
               </div>
               {debugAllowed && (
