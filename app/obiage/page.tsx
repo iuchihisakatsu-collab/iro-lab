@@ -36,6 +36,7 @@ type QuadCornerKey = 'tl' | 'tr' | 'br' | 'bl';
 type ShadingMode = 'none' | 'weak' | 'strong';
 type MobileTabId = 'preview' | 'pattern' | 'color' | 'order';
 type ColorFamily = 'all' | 'red' | 'yellow' | 'green' | 'blue' | 'purple' | 'mono';
+type AdjustSubTab = 'stage' | 'mesh';
 type GroupFieldKey =
   | 'widthMm'
   | 'lengthMm'
@@ -49,6 +50,11 @@ type GroupFieldKey =
 interface Point2D { x: number; y: number; }
 interface HomographyMatrix { a: number; b: number; c: number; d: number; e: number; f: number; g: number; h: number; valid: boolean; }
 interface ObiageQuadCorners { tl: [number, number]; tr: [number, number]; br: [number, number]; bl: [number, number]; }
+interface ObiageStageView {
+  zoom: number;
+  offsetX: number;
+  offsetY: number;
+}
 interface ObiageLayerGroupSpec {
   id: ObiageLayerGroupId;
   shortLabel: string;
@@ -95,7 +101,18 @@ interface SpecTokenPayload {
   id?: string;
 }
 
-// 調整済みの4点パース確定座標（?debug=1 で微調整可能）
+// 再調整中は true にして画面上に「サイズ・位置調整」ボタンを表示（確定後に false に戻すと ?debug=1 専用になります）
+const ENABLE_ADJUST_UI_BUTTON = true;
+const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:obiage-adjust-draft:v1';
+
+// 画像全体の表示サイズ・位置（枠フィット初期値）
+const INITIAL_STAGE_VIEW: ObiageStageView = {
+  zoom: 1.24,
+  offsetX: 0,
+  offsetY: 2,
+};
+
+// 4点パース・柄サイズ位置の初期値
 const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
   {
     id: 'back', shortLabel: '01 裏面', label: '折り返し裏（中央の裏）', filesLabel: 'obiage01.png',
@@ -115,9 +132,8 @@ const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
 ];
 const INITIAL_BACK_DESAT_PCT = 35;
 
-// 元PNG内の透明余白を詰めて正方形いっぱいに見せる拡大率（?debug=1 中は自動解除）
-const PREVIEW_STAGE_ZOOM = 1.24;
-const PREVIEW_STAGE_OFFSET_Y = 2;
+// 枠外の4点ハンドル（-25%〜125%）がカード内に収まってドラッグしやすくなる縮小率
+const HANDLE_EDIT_VIEW_SCALE = 0.72;
 
 // 左半分で極小（0.5mm＝1リピート1mm・遠目無地風）〜小千鳥（6mm）を細かく狙える非線形ステップ
 const HOUNDSTOOTH_MM_STEPS: readonly number[] = [
@@ -251,18 +267,34 @@ const cloneGroups = (groups: ObiageLayerGroupSpec[]): ObiageLayerGroupSpec[] =>
   groups.map((g) => ({ ...g, quad: { tl: [g.quad.tl[0], g.quad.tl[1]], tr: [g.quad.tr[0], g.quad.tr[1]], br: [g.quad.br[0], g.quad.br[1]], bl: [g.quad.bl[0], g.quad.bl[1]] } }));
 const withQuadCorner = (q: ObiageQuadCorners, key: QuadCornerKey, pt: [number, number]): ObiageQuadCorners => ({
   ...q,
-  [key]: [Math.round(Math.max(-25, Math.min(125, pt[0])) * 10) / 10, Math.round(Math.max(-25, Math.min(125, pt[1])) * 10) / 10],
+  [key]: [Math.round(Math.max(-30, Math.min(130, pt[0])) * 10) / 10, Math.round(Math.max(-30, Math.min(130, pt[1])) * 10) / 10],
 });
 const fmtTuple = (pt: [number, number]): string => '[' + pt[0].toFixed(1) + ', ' + pt[1].toFixed(1) + ']';
 const fmtSignedDeg = (deg: number): string => {
   const r = Math.round(deg * 10) / 10;
   return (r > 0 ? '+' : '') + String(r) + '°';
 };
+const fmtSignedPct = (pct: number): string => {
+  const r = Math.round(pct * 10) / 10;
+  return (r > 0 ? '+' : '') + r.toFixed(1) + '%';
+};
 const createSerialId = (): string => 'IRO-OBG-' + String(Math.floor(1000 + Math.random() * 9000));
 const randomInt = (min: number, max: number): number => Math.floor(min + Math.random() * (max - min + 1));
 
-function formatGroupsAsCode(groups: ObiageLayerGroupSpec[], backDesatPct: number): string {
-  const lines = ['const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = ['];
+function formatAllAdjustAsCode(
+  stageView: ObiageStageView,
+  groups: ObiageLayerGroupSpec[],
+  backDesatPct: number
+): string {
+  const lines = [
+    'const INITIAL_STAGE_VIEW: ObiageStageView = {',
+    '  zoom: ' + Number(stageView.zoom.toFixed(2)) + ',',
+    '  offsetX: ' + Number(stageView.offsetX.toFixed(1)) + ',',
+    '  offsetY: ' + Number(stageView.offsetY.toFixed(1)) + ',',
+    '};',
+    '',
+    'const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [',
+  ];
   for (let i = 0; i < groups.length; i += 1) {
     const g = groups[i];
     lines.push('  {');
@@ -389,7 +421,6 @@ function buildObiagePatternOutput(state: SharedPatternState): ObiagePatternOutpu
   return { ...tile, bgColor: state.bgColor, patternLabel, specSummary };
 }
 
-// 横向き展開図・結び方図用に縦縞↔横縞を90°入れ替え、極小千鳥でも縮小が反映されるよう下限を緩和
 function buildHorizontalStripStyle(state: SharedPatternState, output: ObiagePatternOutput, scale = 0.78): CSSProperties {
   if (state.patternType === 'plain') return { backgroundColor: output.bgColor };
   let svgDataUrl = output.svgDataUrl;
@@ -596,7 +627,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-// 384 → 192 → 96 → 48 → 24 → 12 → 6px の多段階タイルを生成し、極小千鳥でのモアレを防ぐ
 async function createPatternTileMips(output: ObiagePatternOutput, baseSize: number): Promise<HTMLCanvasElement[]> {
   const img = await loadImage(output.svgDataUrl);
   const base = document.createElement('canvas'); base.width = baseSize; base.height = baseSize;
@@ -618,14 +648,16 @@ async function createPatternTileMips(output: ObiagePatternOutput, baseSize: numb
 async function renderObiageCompositePngDataUrl(params: {
   layers: ObiageRenderLayer[]; groups: ObiageLayerGroupSpec[]; shadingOpacity: number;
   backDesatPct: number; perspEnabled: boolean; maxSize: number; zoomCrop: boolean;
+  stageView: ObiageStageView;
 }): Promise<string> {
-  const { layers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize, zoomCrop } = params;
+  const { layers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize, zoomCrop, stageView } = params;
   const ordered = [...layers].sort((a, b) => a.z - b.z);
   const loadedImgs = await Promise.all(ordered.map((l) => loadImage(l.src)));
   const natW = loadedImgs[0]?.naturalWidth || 1000, natH = loadedImgs[0]?.naturalHeight || 1000;
-  const k = natW > maxSize ? maxSize / natW : 1;
-  const width = Math.max(1, Math.round(natW * k)), height = Math.max(1, Math.round(natH * k));
-  const rawCanvas = document.createElement('canvas'); rawCanvas.width = width; rawCanvas.height = height;
+  const maxDim = Math.max(natW, natH);
+  const k = maxDim > maxSize ? maxSize / maxDim : 1;
+  const imgW = Math.max(1, Math.round(natW * k)), imgH = Math.max(1, Math.round(natH * k));
+  const rawCanvas = document.createElement('canvas'); rawCanvas.width = imgW; rawCanvas.height = imgH;
   const scratch = document.createElement('canvas');
   const tileCache = new Map<string, HTMLCanvasElement[]>();
   try {
@@ -641,19 +673,27 @@ async function renderObiageCompositePngDataUrl(params: {
         if (!tileMips) { tileMips = await createPatternTileMips(layer.output, TILE_CANVAS_SIZE); tileCache.set(key, tileMips); }
       }
       drawPerspectiveLayer({
-        targetCtx: ctx, scratch, width, height, maskImg: loadedImgs[i], tileMips,
+        targetCtx: ctx, scratch, width: imgW, height: imgH, maskImg: loadedImgs[i], tileMips,
         patternType: layer.patternType, output: layer.output, group,
         fillMissingBg: true, perspEnabled, isBack: layer.isBack, backDesatPct,
         applyDesat: true, shadingOpacity, applyShading: true,
       });
     }
-    if (!zoomCrop) return rawCanvas.toDataURL('image/png');
-    const out = document.createElement('canvas'); out.width = width; out.height = height;
+
+    // 正方形キャンバスへ object-contain 基準＋stageView（zoom / offsetX / offsetY）で配置
+    const side = Math.max(imgW, imgH);
+    const out = document.createElement('canvas'); out.width = side; out.height = side;
     const oCtx = out.getContext('2d');
     if (!oCtx) return rawCanvas.toDataURL('image/png');
-    oCtx.fillStyle = '#ffffff'; oCtx.fillRect(0, 0, width, height);
-    const zw = width * PREVIEW_STAGE_ZOOM, zh = height * PREVIEW_STAGE_ZOOM;
-    const ox = (width - zw) / 2, oy = (height - zh) / 2 + (height * PREVIEW_STAGE_OFFSET_Y) / 100;
+    oCtx.fillStyle = '#ffffff'; oCtx.fillRect(0, 0, side, side);
+    const containScale = Math.min(side / imgW, side / imgH);
+    const baseW = imgW * containScale, baseH = imgH * containScale;
+    const z = zoomCrop ? stageView.zoom : 1;
+    const oxPct = zoomCrop ? stageView.offsetX : 0;
+    const oyPct = zoomCrop ? stageView.offsetY : 0;
+    const zw = baseW * z, zh = baseH * z;
+    const ox = (side - zw) / 2 + (side * oxPct) / 100;
+    const oy = (side - zh) / 2 + (side * oyPct) / 100;
     oCtx.drawImage(rawCanvas, ox, oy, zw, zh);
     const dataUrl = out.toDataURL('image/png');
     out.width = 0; out.height = 0;
@@ -713,9 +753,9 @@ function ObiageWarpedCanvas({
 }
 
 function ObiageQuadOverlay({
-  groups, activeGroupId, onSelectGroup, onUpdateCorner,
+  groups, activeGroupId, imageAspect, onSelectGroup, onUpdateCorner,
 }: {
-  groups: ObiageLayerGroupSpec[]; activeGroupId: ObiageLayerGroupId;
+  groups: ObiageLayerGroupSpec[]; activeGroupId: ObiageLayerGroupId; imageAspect: number;
   onSelectGroup: (id: ObiageLayerGroupId) => void;
   onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => void;
 }) {
@@ -747,59 +787,91 @@ function ObiageQuadOverlay({
     gridLines.push({ key: 'v' + j, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
   }
   const poly = (q: ObiageQuadCorners) => q.tl.join(',') + ' ' + q.tr.join(',') + ' ' + q.br.join(',') + ' ' + q.bl.join(',');
+
+  // 元PNGが非正方形でも object-contain の描画領域と 0〜100% 座標が完全一致するボックスを計算
+  const containW = imageAspect >= 1 ? 100 : imageAspect * 100;
+  const containH = imageAspect >= 1 ? 100 / imageAspect : 100;
+  const boxStyle: CSSProperties = {
+    width: containW.toFixed(3) + '%',
+    height: containH.toFixed(3) + '%',
+    left: ((100 - containW) / 2).toFixed(3) + '%',
+    top: ((100 - containH) / 2).toFixed(3) + '%',
+  };
+
   return (
-    <svg ref={svgRef} viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" onPointerMove={handleMove} onPointerUp={endDrag} onPointerCancel={endDrag} className="absolute inset-0 z-50 h-full w-full touch-none select-none overflow-visible">
-      {groups.map((g) => {
-        if (g.id === activeGroup.id) return null;
-        const c = projectQuad(computeHomography(g.quad, 100, 100), g.quad, 0.5, 0.5, 100, 100);
-        return (
-          <g key={g.id} onClick={() => onSelectGroup(g.id)} className="cursor-pointer">
-            <polygon points={poly(g.quad)} fill="rgba(115,115,115,0.04)" stroke="#a3a3a3" strokeWidth="0.25" strokeDasharray="0.9 0.7" />
-            <circle cx={c.x} cy={c.y} r="2.1" fill="#fff" stroke="#525252" strokeWidth="0.3" />
-            <text x={c.x} y={c.y + 0.7} textAnchor="middle" fontSize="1.95" fontFamily="monospace" fill="#262626">{GROUP_BADGE_NUMBERS[g.id]}</text>
-          </g>
-        );
-      })}
-      <polygon points={poly(activeGroup.quad)} fill="rgba(10,10,10,0.04)" stroke="#0a0a0a" strokeWidth="0.35" />
-      {gridLines.map((l) => <line key={l.key} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#0a0a0a" strokeOpacity="0.38" strokeWidth="0.2" strokeDasharray="0.8 0.6" />)}
-      {CORNER_META.map((item) => {
-        const pt = activeGroup.quad[item.key];
-        const half = draggingKey === item.key ? 1.45 : 1.15;
-        return (
-          <g key={item.key}>
-            <rect x={pt[0] - half} y={pt[1] - half} width={half * 2} height={half * 2} fill={draggingKey === item.key ? '#0a0a0a' : '#fff'} stroke="#0a0a0a" strokeWidth="0.4" />
-            <text x={pt[0]} y={item.key === 'tl' || item.key === 'tr' ? pt[1] - 2.3 : pt[1] + 3.8} textAnchor="middle" fontSize="2.1" fontFamily="monospace" fill="#0a0a0a" stroke="#fff" strokeWidth="0.45" paintOrder="stroke fill">{item.short}</text>
-            <circle cx={pt[0]} cy={pt[1]} r="3.8" fill="transparent" onPointerDown={(e) => handleDown(e, activeGroup.id, item.key)} className="cursor-grab active:cursor-grabbing" />
-          </g>
-        );
-      })}
-    </svg>
+    <div className="absolute z-50" style={boxStyle}>
+      <svg ref={svgRef} viewBox="0 0 100 100" preserveAspectRatio="none" onPointerMove={handleMove} onPointerUp={endDrag} onPointerCancel={endDrag} className="h-full w-full touch-none select-none overflow-visible">
+        {/* 元画像 0〜100% 境界ガイド */}
+        <rect x="0" y="0" width="100" height="100" fill="none" stroke="#a3a3a3" strokeWidth="0.3" strokeDasharray="1.2 1.0" />
+        {groups.map((g) => {
+          if (g.id === activeGroup.id) return null;
+          const c = projectQuad(computeHomography(g.quad, 100, 100), g.quad, 0.5, 0.5, 100, 100);
+          return (
+            <g key={g.id} onClick={() => onSelectGroup(g.id)} className="cursor-pointer">
+              <polygon points={poly(g.quad)} fill="rgba(115,115,115,0.05)" stroke="#a3a3a3" strokeWidth="0.3" strokeDasharray="0.9 0.7" />
+              <circle cx={c.x} cy={c.y} r="2.3" fill="#fff" stroke="#525252" strokeWidth="0.35" />
+              <text x={c.x} y={c.y + 0.75} textAnchor="middle" fontSize="2.1" fontFamily="monospace" fill="#262626">{GROUP_BADGE_NUMBERS[g.id]}</text>
+            </g>
+          );
+        })}
+        <polygon points={poly(activeGroup.quad)} fill="rgba(10,10,10,0.05)" stroke="#0a0a0a" strokeWidth="0.4" />
+        {gridLines.map((l) => <line key={l.key} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#0a0a0a" strokeOpacity="0.4" strokeWidth="0.22" strokeDasharray="0.8 0.6" />)}
+        {CORNER_META.map((item) => {
+          const pt = activeGroup.quad[item.key];
+          const half = draggingKey === item.key ? 1.7 : 1.35;
+          return (
+            <g key={item.key}>
+              <rect x={pt[0] - half} y={pt[1] - half} width={half * 2} height={half * 2} fill={draggingKey === item.key ? '#0a0a0a' : '#fff'} stroke="#0a0a0a" strokeWidth="0.45" />
+              <text x={pt[0]} y={item.key === 'tl' || item.key === 'tr' ? pt[1] - 2.5 : pt[1] + 4.2} textAnchor="middle" fontSize="2.4" fontFamily="monospace" fill="#0a0a0a" stroke="#fff" strokeWidth="0.55" paintOrder="stroke fill">{item.short}</text>
+              <circle cx={pt[0]} cy={pt[1]} r="4.8" fill="transparent" onPointerDown={(e) => handleDown(e, activeGroup.id, item.key)} className="cursor-grab active:cursor-grabbing" />
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
 function ObiagePreviewStage({
   layers, groups, maskImages, tileMipCache, shadingOpacity, backDesatPct, perspEnabled,
-  isolateGroupId, showMeshOverlay, activeGroupId, onSelectGroup, onUpdateCorner,
-  zoomFactor, maxRenderSize, onImageError,
+  isolateGroupId, showMeshOverlay, handleEditZoomOut, showFrameGuide,
+  activeGroupId, onSelectGroup, onUpdateCorner, stageView, maxRenderSize, onImageError,
 }: {
   layers: ObiageRenderLayer[]; groups: ObiageLayerGroupSpec[]; maskImages: Record<string, HTMLImageElement>;
   tileMipCache: Record<string, HTMLCanvasElement[]>; shadingOpacity: number; backDesatPct: number; perspEnabled: boolean;
-  isolateGroupId: ObiageLayerGroupId | null; showMeshOverlay: boolean; activeGroupId: ObiageLayerGroupId;
-  onSelectGroup: (id: ObiageLayerGroupId) => void;
+  isolateGroupId: ObiageLayerGroupId | null; showMeshOverlay: boolean; handleEditZoomOut: boolean; showFrameGuide: boolean;
+  activeGroupId: ObiageLayerGroupId; onSelectGroup: (id: ObiageLayerGroupId) => void;
   onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => void;
-  zoomFactor: number; maxRenderSize: number; onImageError: (src: string) => void;
+  stageView: ObiageStageView; maxRenderSize: number; onImageError: (src: string) => void;
 }) {
   const ordered = useMemo(() => [...layers].sort((a, b) => a.z - b.z), [layers]);
   const satFactor = Math.max(0, 1 - backDesatPct / 100);
   const backVeilOpacity = (backDesatPct / 100) * 0.14;
-  const stageTransform: CSSProperties =
-    showMeshOverlay || zoomFactor <= 1
-      ? {}
-      : { transform: 'scale(' + zoomFactor + ') translateY(' + PREVIEW_STAGE_OFFSET_Y + '%)', transformOrigin: 'center center' };
+
+  const imageAspect = useMemo(() => {
+    const sample = maskImages[OBIAGE_IMAGES.rightBase] ?? Object.values(maskImages)[0];
+    if (!sample || !sample.naturalWidth || !sample.naturalHeight) return 1;
+    return sample.naturalWidth / sample.naturalHeight;
+  }, [maskImages]);
+
+  // ハンドル全体表示モードでは 0.72 倍に引いて枠外ハンドルを全てカード内に収める。通常時は translate → scale で保存PNGと完全一致
+  const stageTransform: CSSProperties = handleEditZoomOut
+    ? { transform: 'scale(' + HANDLE_EDIT_VIEW_SCALE + ')', transformOrigin: 'center center' }
+    : {
+        transform:
+          'translate(' +
+          stageView.offsetX.toFixed(2) +
+          '%, ' +
+          stageView.offsetY.toFixed(2) +
+          '%) scale(' +
+          stageView.zoom.toFixed(3) +
+          ')',
+        transformOrigin: 'center center',
+      };
 
   return (
-    <div className={'relative aspect-square h-full max-h-full max-w-full mx-auto bg-white ' + (showMeshOverlay ? 'overflow-visible' : 'overflow-hidden')}>
-      <div className="absolute inset-0" style={stageTransform}>
+    <div className={'relative aspect-square h-full max-h-full max-w-full mx-auto bg-white ' + (handleEditZoomOut ? 'overflow-visible bg-neutral-50/60' : 'overflow-hidden')}>
+      <div className="absolute inset-0 bg-white" style={stageTransform}>
         <div className="pointer-events-none absolute inset-0">
           {ordered.map((layer) => {
             const group = groups.find((g) => g.id === layer.groupId) ?? groups[0];
@@ -840,8 +912,18 @@ function ObiagePreviewStage({
             );
           })}
         </div>
-        {showMeshOverlay && <ObiageQuadOverlay groups={groups} activeGroupId={activeGroupId} onSelectGroup={onSelectGroup} onUpdateCorner={onUpdateCorner} />}
+        {showMeshOverlay && <ObiageQuadOverlay groups={groups} activeGroupId={activeGroupId} imageAspect={imageAspect} onSelectGroup={onSelectGroup} onUpdateCorner={onUpdateCorner} />}
       </div>
+
+      {/* 画像サイズ・位置調整時のセンター十字＆端切れ確認ガイド */}
+      {showFrameGuide && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-40">
+          <div className="absolute inset-0 border-2 border-neutral-950/50" />
+          <div className="absolute inset-[3%] border border-dashed border-neutral-500/45" />
+          <div className="absolute left-1/2 top-0 bottom-0 w-px bg-neutral-400/40" />
+          <div className="absolute top-1/2 left-0 right-0 h-px bg-neutral-400/40" />
+        </div>
+      )}
     </div>
   );
 }
@@ -921,78 +1003,173 @@ function TricolorDiagramCard({
   );
 }
 
-function ObiageMeshAdjustPanel({
-  groups, backDesatPct, activeGroupId, isolateActive, perspEnabled, copyGroupFeedback,
-  onSelectGroup, onToggleIsolate, onTogglePersp, onApplyTestStripe, onUpdateCorner,
-  onUpdateField, onUpdateBackDesat, onCopyCode, onReset,
+function ObiageFullAdjustPanel({
+  adjustSubTab, onChangeSubTab, stageView, onUpdateStageView,
+  groups, backDesatPct, activeGroupId, isolateActive, perspEnabled, handleZoomOut, copyGroupFeedback,
+  onSelectGroup, onToggleIsolate, onTogglePersp, onToggleHandleZoomOut,
+  onApplyTestPattern, onUpdateCorner, onUpdateField, onUpdateBackDesat, onCopyCode, onResetAll, onClose,
 }: {
+  adjustSubTab: AdjustSubTab; onChangeSubTab: (t: AdjustSubTab) => void;
+  stageView: ObiageStageView; onUpdateStageView: (patch: Partial<ObiageStageView>) => void;
   groups: ObiageLayerGroupSpec[]; backDesatPct: number; activeGroupId: ObiageLayerGroupId;
-  isolateActive: boolean; perspEnabled: boolean; copyGroupFeedback: 'idle' | 'copied' | 'error';
+  isolateActive: boolean; perspEnabled: boolean; handleZoomOut: boolean; copyGroupFeedback: 'idle' | 'copied' | 'error';
   onSelectGroup: (id: ObiageLayerGroupId) => void; onToggleIsolate: () => void;
-  onTogglePersp: (v: boolean) => void; onApplyTestStripe: () => void;
+  onTogglePersp: (v: boolean) => void; onToggleHandleZoomOut: () => void;
+  onApplyTestPattern: (kind: 'stripe' | 'checker' | 'houndstooth') => void;
   onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => void;
   onUpdateField: (id: ObiageLayerGroupId, field: GroupFieldKey, value: number) => void;
-  onUpdateBackDesat: (v: number) => void; onCopyCode: () => void; onReset: () => void;
+  onUpdateBackDesat: (v: number) => void; onCopyCode: () => void; onResetAll: () => void; onClose: () => void;
 }) {
   const g = groups.find((item) => item.id === activeGroupId) ?? groups[0];
   const sliders: Array<{ field: GroupFieldKey; label: string; min: number; max: number; step: number; fmt: (v: number) => string }> = [
-    { field: 'widthMm', label: 'WIDTH MM', min: 60, max: 400, step: 5, fmt: (v) => Math.round(v) + 'mm' },
-    { field: 'lengthMm', label: 'LENGTH MM', min: 60, max: 800, step: 5, fmt: (v) => Math.round(v) + 'mm' },
-    { field: 'scale', label: 'SCALE', min: 40, max: 200, step: 1, fmt: (v) => Math.round(v) + '%' },
-    { field: 'segments', label: 'SEGMENTS', min: 4, max: 24, step: 1, fmt: (v) => String(Math.round(v)) },
-    { field: 'shiftX', label: 'SHIFT X', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
-    { field: 'shiftY', label: 'SHIFT Y', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
+    { field: 'widthMm', label: 'WIDTH MM（幅基準）', min: 60, max: 400, step: 5, fmt: (v) => Math.round(v) + 'mm' },
+    { field: 'lengthMm', label: 'LENGTH MM（長手基準）', min: 60, max: 800, step: 5, fmt: (v) => Math.round(v) + 'mm' },
+    { field: 'scale', label: 'SCALE（柄倍率）', min: 40, max: 200, step: 1, fmt: (v) => Math.round(v) + '%' },
+    { field: 'segments', label: 'SEGMENTS（分割）', min: 4, max: 24, step: 1, fmt: (v) => String(Math.round(v)) },
+    { field: 'shiftX', label: 'SHIFT X（柄の横送り）', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
+    { field: 'shiftY', label: 'SHIFT Y（柄の縦送り）', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
   ];
+
   return (
-    <div className="bg-white border border-neutral-300 p-4 text-left space-y-3">
-      <div className="pb-2.5 border-b border-neutral-200 flex flex-wrap items-start justify-between gap-2">
+    <div className="bg-white border-2 border-neutral-950 p-3.5 text-left space-y-3">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
         <div>
-          <h4 className="text-[11px] font-semibold text-neutral-950">DEBUG: 4点パース調整（?debug=1 専用）</h4>
-          <p className="text-[10px] text-neutral-500 mt-0.5">TL/TR/BR/BL をドラッグして調整できます。</p>
+          <h4 className="text-[11.5px] font-semibold text-neutral-950">帯揚げ サイズ・位置調整モード</h4>
+          <p className="text-[10px] text-neutral-500">調整内容は自動保存されます。決まったら下のボタンでコードをコピーしてください。</p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => onTogglePersp(!perspEnabled)} className={'px-2 py-1 text-[10px] border ' + (perspEnabled ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white border-neutral-300')}>{perspEnabled ? '4点パースON' : '平面モード'}</button>
-          <button type="button" onClick={onToggleIsolate} className={'px-2 py-1 text-[10px] border ' + (isolateActive ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white border-neutral-300')}>強調</button>
-          <button type="button" onClick={onApplyTestStripe} className="px-2 py-1 text-[10px] border border-neutral-300 bg-white">細縞テスト</button>
-        </div>
+        <button type="button" onClick={onClose} className="shrink-0 px-2 py-1 border border-neutral-300 text-[10px] hover:border-neutral-950">閉じる ×</button>
       </div>
-      <div className="grid grid-cols-3 gap-1 bg-neutral-100 p-0.5 border border-neutral-200">
-        {groups.map((item) => (
-          <button key={item.id} type="button" onClick={() => onSelectGroup(item.id)} className={'py-1.5 text-[10.5px] ' + (item.id === g.id ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>{item.shortLabel}</button>
-        ))}
+
+      {/* サブタブ：① 画像全体のサイズ・位置 ／ ② 柄のパース・位置 */}
+      <div className="grid grid-cols-2 gap-1 bg-neutral-100 p-0.5 border border-neutral-200">
+        <button
+          type="button"
+          onClick={() => onChangeSubTab('stage')}
+          className={'py-2 text-[11px] ' + (adjustSubTab === 'stage' ? 'bg-neutral-950 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950')}
+        >
+          ① 画像サイズ・位置
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeSubTab('mesh')}
+          className={'py-2 text-[11px] ' + (adjustSubTab === 'mesh' ? 'bg-neutral-950 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950')}
+        >
+          ② 柄のパース・位置
+        </button>
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        {CORNER_META.map((item) => {
-          const pt = g.quad[item.key];
-          return (
-            <div key={item.key} className="bg-neutral-50 border border-neutral-200 p-2 space-y-1.5">
-              <div className="flex justify-between text-[9.5px] font-mono"><span>{item.short}</span><span>{pt[0].toFixed(1)}, {pt[1].toFixed(1)}</span></div>
-              <input type="range" min="-20" max="120" step="0.2" value={pt[0]} onChange={(e) => onUpdateCorner(g.id, item.key, [Number(e.target.value), pt[1]])} className="lab-slider" />
-              <input type="range" min="-20" max="120" step="0.2" value={pt[1]} onChange={(e) => onUpdateCorner(g.id, item.key, [pt[0], Number(e.target.value)])} className="lab-slider" />
+
+      {adjustSubTab === 'stage' ? (
+        <div className="space-y-3 bg-neutral-50 border border-neutral-200 p-3">
+          <p className="text-[10.5px] text-neutral-600 leading-relaxed">
+            正方形枠の点線ガイド（内側3%）を目安に、端が切れない最大の大きさ・中心位置へ合わせてください。
+          </p>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-neutral-800">ZOOM / 全体の拡大率</span>
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => onUpdateStageView({ zoom: Math.max(0.8, Math.round((stageView.zoom - 0.02) * 100) / 100) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">−</button>
+                <span className="min-w-[52px] text-center font-mono text-[11.5px] font-semibold">{Math.round(stageView.zoom * 100)}%</span>
+                <button type="button" onClick={() => onUpdateStageView({ zoom: Math.min(1.8, Math.round((stageView.zoom + 0.02) * 100) / 100) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">＋</button>
+              </div>
             </div>
-          );
-        })}
-      </div>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
-        {sliders.map((s) => (
-          <div key={s.field}>
-            <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>{s.label}</span><span className="font-mono text-neutral-900">{s.fmt(g[s.field])}</span></div>
-            <input type="range" min={s.min} max={s.max} step={s.step} value={g[s.field]} onChange={(e) => onUpdateField(g.id, s.field, Number(e.target.value))} className="lab-slider" />
+            <input type="range" min="0.80" max="1.80" step="0.01" value={stageView.zoom} onChange={(e) => onUpdateStageView({ zoom: Number(e.target.value) })} className="lab-slider" />
           </div>
-        ))}
-        <div className="col-span-2">
-          <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>TEX ROT</span><span className="font-mono text-neutral-900">{fmtSignedDeg(g.texRot)}</span></div>
-          <input type="range" min="-180" max="180" step="0.5" value={g.texRot} onChange={(e) => onUpdateField(g.id, 'texRot', Number(e.target.value))} className="lab-slider" />
-          <div className="mt-1.5 flex gap-1">{QUICK_ROT_DEGREES.map((deg) => <button key={deg} type="button" onClick={() => onUpdateField(g.id, 'texRot', deg)} className="flex-1 py-0.5 font-mono text-[9.5px] border border-neutral-200 bg-white">{fmtSignedDeg(deg)}</button>)}</div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-neutral-800">OFFSET X / 左右位置</span>
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => onUpdateStageView({ offsetX: Math.max(-30, Math.round((stageView.offsetX - 0.5) * 10) / 10) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">←</button>
+                <span className="min-w-[52px] text-center font-mono text-[11.5px] font-semibold">{fmtSignedPct(stageView.offsetX)}</span>
+                <button type="button" onClick={() => onUpdateStageView({ offsetX: Math.min(30, Math.round((stageView.offsetX + 0.5) * 10) / 10) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">→</button>
+              </div>
+            </div>
+            <input type="range" min="-30" max="30" step="0.5" value={stageView.offsetX} onChange={(e) => onUpdateStageView({ offsetX: Number(e.target.value) })} className="lab-slider" />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-medium text-neutral-800">OFFSET Y / 上下位置</span>
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => onUpdateStageView({ offsetY: Math.max(-30, Math.round((stageView.offsetY - 0.5) * 10) / 10) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">↑</button>
+                <span className="min-w-[52px] text-center font-mono text-[11.5px] font-semibold">{fmtSignedPct(stageView.offsetY)}</span>
+                <button type="button" onClick={() => onUpdateStageView({ offsetY: Math.min(30, Math.round((stageView.offsetY + 0.5) * 10) / 10) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">↓</button>
+              </div>
+            </div>
+            <input type="range" min="-30" max="30" step="0.5" value={stageView.offsetY} onChange={(e) => onUpdateStageView({ offsetY: Number(e.target.value) })} className="lab-slider" />
+          </div>
+
+          <div className="flex gap-1.5 pt-1">
+            <button type="button" onClick={() => onUpdateStageView({ zoom: 1, offsetX: 0, offsetY: 0 })} className="px-2.5 py-1 border border-neutral-300 bg-white text-[10px] hover:border-neutral-950">等倍（100%・中央）</button>
+            <button type="button" onClick={() => onUpdateStageView({ ...INITIAL_STAGE_VIEW })} className="px-2.5 py-1 border border-neutral-300 bg-white text-[10px] hover:border-neutral-950">画像位置だけ元に戻す</button>
+          </div>
         </div>
-        <div className="col-span-2">
-          <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>01 裏面彩度ダウン</span><span className="font-mono text-neutral-900">-{Math.round(backDesatPct)}%</span></div>
-          <input type="range" min="0" max="85" step="5" value={backDesatPct} onChange={(e) => onUpdateBackDesat(Number(e.target.value))} className="lab-slider" />
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                onClick={onToggleHandleZoomOut}
+                className={'px-2 py-1 text-[10px] border ' + (handleZoomOut ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white border-neutral-300 text-neutral-800')}
+              >
+                {handleZoomOut ? 'ハンドル全体表示中（枠外操作OK）' : '本番ズーム確認中'}
+              </button>
+              <button type="button" onClick={onToggleIsolate} className={'px-2 py-1 text-[10px] border ' + (isolateActive ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white border-neutral-300')}>選択面のみ強調</button>
+              <button type="button" onClick={() => onTogglePersp(!perspEnabled)} className={'px-2 py-1 text-[10px] border ' + (perspEnabled ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white border-neutral-300')}>{perspEnabled ? '4点パースON' : '平面'}</button>
+            </div>
+            <div className="flex gap-1">
+              <button type="button" onClick={() => onApplyTestPattern('stripe')} className="px-2 py-1 text-[10px] border border-neutral-300 bg-white hover:border-neutral-950">細縞</button>
+              <button type="button" onClick={() => onApplyTestPattern('checker')} className="px-2 py-1 text-[10px] border border-neutral-300 bg-white hover:border-neutral-950">市松</button>
+              <button type="button" onClick={() => onApplyTestPattern('houndstooth')} className="px-2 py-1 text-[10px] border border-neutral-300 bg-white hover:border-neutral-950">千鳥</button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1 bg-neutral-100 p-0.5 border border-neutral-200">
+            {groups.map((item) => (
+              <button key={item.id} type="button" onClick={() => onSelectGroup(item.id)} className={'py-1.5 text-[10.5px] ' + (item.id === g.id ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>{item.shortLabel}</button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            {CORNER_META.map((item) => {
+              const pt = g.quad[item.key];
+              return (
+                <div key={item.key} className="bg-neutral-50 border border-neutral-200 p-2 space-y-1.5">
+                  <div className="flex justify-between text-[9.5px] font-mono"><span>{item.short}</span><span>{pt[0].toFixed(1)}, {pt[1].toFixed(1)}</span></div>
+                  <input type="range" min="-25" max="125" step="0.2" value={pt[0]} onChange={(e) => onUpdateCorner(g.id, item.key, [Number(e.target.value), pt[1]])} className="lab-slider" />
+                  <input type="range" min="-25" max="125" step="0.2" value={pt[1]} onChange={(e) => onUpdateCorner(g.id, item.key, [pt[0], Number(e.target.value)])} className="lab-slider" />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+            {sliders.map((s) => (
+              <div key={s.field}>
+                <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>{s.label}</span><span className="font-mono text-neutral-900">{s.fmt(g[s.field])}</span></div>
+                <input type="range" min={s.min} max={s.max} step={s.step} value={g[s.field]} onChange={(e) => onUpdateField(g.id, s.field, Number(e.target.value))} className="lab-slider" />
+              </div>
+            ))}
+            <div className="col-span-2">
+              <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>TEX ROT / 柄の回転角</span><span className="font-mono text-neutral-900">{fmtSignedDeg(g.texRot)}</span></div>
+              <input type="range" min="-180" max="180" step="0.5" value={g.texRot} onChange={(e) => onUpdateField(g.id, 'texRot', Number(e.target.value))} className="lab-slider" />
+              <div className="mt-1.5 flex gap-1">{QUICK_ROT_DEGREES.map((deg) => <button key={deg} type="button" onClick={() => onUpdateField(g.id, 'texRot', deg)} className="flex-1 py-0.5 font-mono text-[9.5px] border border-neutral-200 bg-white">{fmtSignedDeg(deg)}</button>)}</div>
+            </div>
+            <div className="col-span-2">
+              <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>01 裏面彩度ダウン</span><span className="font-mono text-neutral-900">-{Math.round(backDesatPct)}%</span></div>
+              <input type="range" min="0" max="85" step="5" value={backDesatPct} onChange={(e) => onUpdateBackDesat(Number(e.target.value))} className="lab-slider" />
+            </div>
+          </div>
         </div>
-      </div>
-      <div className="flex gap-2">
-        <button type="button" onClick={onCopyCode} className="flex-1 py-2 bg-neutral-950 text-white text-[10.5px]">{copyGroupFeedback === 'copied' ? 'コピーしました' : copyGroupFeedback === 'error' ? 'コピー失敗' : 'INITIAL_OBIAGE_GROUPS をコピー'}</button>
-        <button type="button" onClick={onReset} className="px-3 py-2 border border-neutral-300 bg-white text-[10.5px]">戻す</button>
+      )}
+
+      <div className="flex gap-2 pt-1 border-t border-neutral-200">
+        <button type="button" onClick={onCopyCode} className="flex-1 py-2.5 bg-neutral-950 text-white text-[11px] font-medium hover:bg-neutral-800">
+          {copyGroupFeedback === 'copied' ? '調整コードをコピーしました！（チャットに貼ってください）' : copyGroupFeedback === 'error' ? 'コピー失敗' : '調整コードをコピー（画像位置＋3面パース一括）'}
+        </button>
+        <button type="button" onClick={onResetAll} className="px-3 py-2 border border-neutral-300 bg-white text-[10.5px] hover:border-neutral-950">初期値に戻す</button>
       </div>
     </div>
   );
@@ -1065,7 +1242,6 @@ function SpecimenColorGrid({
   );
   return (
     <div className="space-y-2">
-      {/* 定番・最近使った色（1タップ即切替） */}
       <div className="flex gap-1 overflow-x-auto pb-0.5 scrollbar-thin items-center">
         {recentColors.length > 0 && (
           <React.Fragment>
@@ -1135,15 +1311,20 @@ export default function ObiagePage() {
     sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB },
   });
   const [singlePattern, setSinglePattern] = useState<SharedPatternState>({ ...DEFAULT_SINGLE_PATTERN });
+
+  const [stageView, setStageView] = useState<ObiageStageView>({ ...INITIAL_STAGE_VIEW });
   const [groups, setGroups] = useState<ObiageLayerGroupSpec[]>(() => cloneGroups(INITIAL_OBIAGE_GROUPS));
   const [perspEnabled, setPerspEnabled] = useState<boolean>(true);
   const [backDesatPct, setBackDesatPct] = useState<number>(INITIAL_BACK_DESAT_PCT);
   const [shadingMode, setShadingMode] = useState<ShadingMode>('weak');
 
-  const [debugAllowed, setDebugAllowed] = useState<boolean>(false);
+  const [debugAllowed, setDebugAllowed] = useState<boolean>(ENABLE_ADJUST_UI_BUTTON);
   const [showAdjustPanel, setShowAdjustPanel] = useState<boolean>(false);
+  const [adjustSubTab, setAdjustSubTab] = useState<AdjustSubTab>('stage');
+  const [handleZoomOut, setHandleZoomOut] = useState<boolean>(true);
   const [activeGroupId, setActiveGroupId] = useState<ObiageLayerGroupId>('right');
   const [isolateActive, setIsolateActive] = useState<boolean>(false);
+  const [draftHydrated, setDraftHydrated] = useState<boolean>(false);
   const [isPrintMode, setIsPrintMode] = useState<boolean>(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
@@ -1176,15 +1357,42 @@ export default function ObiagePage() {
 
   const markImageFailed = useCallback((src: string) => setFailedSrcs((p) => (p[src] ? p : { ...p, [src]: true })), []);
 
-  // 初回マウント：URLパラメータ（?debug=1 / ?print=1&spec=...）・共有柄・最近使った色の復元
+  // 初回マウント：調整ドラフト・URLパラメータ・共有柄・最近使った色の復元
   useEffect(() => {
     setSerialNumber(createSerialId());
     setRecentColors(loadRecentColors());
     if (typeof window !== 'undefined') {
+      try {
+        const rawDraft = window.localStorage.getItem(ADJUST_DRAFT_STORAGE_KEY);
+        if (rawDraft) {
+          const parsed = JSON.parse(rawDraft) as {
+            stageView?: ObiageStageView;
+            groups?: ObiageLayerGroupSpec[];
+            backDesatPct?: number;
+          };
+          if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
+            setStageView({
+              zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
+              offsetX: Math.max(-30, Math.min(30, parsed.stageView.offsetX ?? 0)),
+              offsetY: Math.max(-30, Math.min(30, parsed.stageView.offsetY ?? 0)),
+            });
+          }
+          if (Array.isArray(parsed.groups) && parsed.groups.length === INITIAL_OBIAGE_GROUPS.length) {
+            setGroups(cloneGroups(parsed.groups));
+          }
+          if (typeof parsed.backDesatPct === 'number') {
+            setBackDesatPct(parsed.backDesatPct);
+          }
+        }
+      } catch {}
+      setDraftHydrated(true);
+
       const params = new URLSearchParams(window.location.search);
       const dbg = params.get('debug') === '1' || params.get('adjust') === '1';
-      setDebugAllowed(dbg);
-      if (dbg) setShowAdjustPanel(true);
+      if (dbg) {
+        setDebugAllowed(true);
+        setShowAdjustPanel(true);
+      }
 
       const printFlag = params.get('print') === '1';
       const specParam = params.get('spec');
@@ -1224,6 +1432,17 @@ export default function ObiagePage() {
       if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
     };
   }, []);
+
+  // 調整値の一時ドラフト保存（リロードしても消えないように保護）
+  useEffect(() => {
+    if (!draftHydrated || typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        ADJUST_DRAFT_STORAGE_KEY,
+        JSON.stringify({ stageView, groups, backDesatPct })
+      );
+    } catch {}
+  }, [draftHydrated, stageView, groups, backDesatPct]);
 
   useEffect(() => subscribeSharedPattern(() => {}), []);
 
@@ -1388,24 +1607,52 @@ export default function ObiagePage() {
     setSubmitResult(null);
   };
 
+  const handleUpdateStageView = useCallback((patch: Partial<ObiageStageView>) => {
+    setStageView((prev) => ({ ...prev, ...patch }));
+  }, []);
   const handleUpdateCorner = useCallback((id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => {
     setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, quad: withQuadCorner(g.quad, key, pt) } : g)));
   }, []);
   const handleUpdateGroupField = useCallback((id: ObiageLayerGroupId, field: GroupFieldKey, value: number) => {
     setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, [field]: value } : g)));
   }, []);
-  const handleApplyTestStripe = () => {
+  const handleApplyTestPattern = (kind: 'stripe' | 'checker' | 'houndstooth') => {
     setPerspEnabled(true);
-    const s = mkPat('stripe', '#f3f3f2', '#17161a', 3, 5, 'vertical');
-    if (mode === 'single') setSinglePattern(s);
-    else setTricolorBlocks({ sideA: { ...s, patternColor: '#b94047' }, center: s, sideB: { ...s, patternColor: '#223a70' } });
+    const base =
+      kind === 'stripe'
+        ? mkPat('stripe', '#f3f3f2', '#17161a', 3, 5, 'vertical')
+        : kind === 'checker'
+          ? mkPat('checker', '#f3f3f2', '#17161a', 6, 6)
+          : mkPat('houndstooth', '#f3f3f2', '#17161a', 4.5, 6);
+    if (mode === 'single') setSinglePattern(base);
+    else setTricolorBlocks({ sideA: { ...base, patternColor: '#b94047' }, center: base, sideB: { ...base, patternColor: '#223a70' } });
+  };
+  const handleResetAllAdjust = () => {
+    setStageView({ ...INITIAL_STAGE_VIEW });
+    setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS));
+    setBackDesatPct(INITIAL_BACK_DESAT_PCT);
+    if (typeof window !== 'undefined') {
+      try { window.localStorage.removeItem(ADJUST_DRAFT_STORAGE_KEY); } catch {}
+    }
   };
   const handleCopyGroupCode = async () => {
-    try { await navigator.clipboard.writeText(formatGroupsAsCode(groups, backDesatPct)); setCopyGroupFeedback('copied'); }
-    catch { setCopyGroupFeedback('error'); }
+    try {
+      await navigator.clipboard.writeText(formatAllAdjustAsCode(stageView, groups, backDesatPct));
+      setCopyGroupFeedback('copied');
+    } catch {
+      setCopyGroupFeedback('error');
+    }
     if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
-    groupCopyTimerRef.current = window.setTimeout(() => setCopyGroupFeedback('idle'), 2500);
+    groupCopyTimerRef.current = window.setTimeout(() => setCopyGroupFeedback('idle'), 3000);
   };
+  const handleToggleAdjustOpen = () => {
+    setShowAdjustPanel((prev) => {
+      const next = !prev;
+      if (next) setMobileTab('preview');
+      return next;
+    });
+  };
+
   const handleCopySpec = async () => {
     try { await navigator.clipboard.writeText('ID: ' + (serialNumber || 'IRO-OBG') + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl()); setCopyFeedback('copied'); }
     catch { setCopyFeedback('error'); }
@@ -1415,7 +1662,7 @@ export default function ObiagePage() {
   const handleDownloadPreviewPng = async () => {
     setIsExporting(true); setSubmitError(null);
     try {
-      const url = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize: 1200, zoomCrop: true });
+      const url = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize: 1200, zoomCrop: true, stageView });
       const a = document.createElement('a'); a.href = url; a.download = (serialNumber || 'IRO-OBG') + '_preview.png';
       document.body.appendChild(a); a.click(); a.remove();
     } catch (e: unknown) { setSubmitError(e instanceof Error ? e.message : '画像の保存に失敗しました。'); }
@@ -1440,7 +1687,7 @@ export default function ObiagePage() {
     try {
       const id = serialNumber || createSerialId();
       if (!serialNumber) setSerialNumber(id);
-      const imageUrl = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize: 800, zoomCrop: true });
+      const imageUrl = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize: 800, zoomCrop: true, stageView });
       const summaryWithPrint = fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl();
       const res = await processMakeshopOrder({ title: trimmedTitle, serialNumber: id, imageUrl, itemType: 'obiage', creationMode: 'geometric', specSummary: summaryWithPrint });
       if (!res.success) throw new Error(res.message || 'データ送信に失敗しました。');
@@ -1466,17 +1713,51 @@ export default function ObiagePage() {
   const activeZoneInfo = ZONE_META.find((z) => z.id === activeZone) ?? ZONE_META[1];
   const effectivePaletteTarget: 'bg' | 'pattern' = activeEditorState.patternType === 'plain' ? 'bg' : openPaletteFor;
 
-  // タブに応じてスマホ時のプレビュー高さを調整し、操作エリアの狭さを解消
+  const isAdjustOpen = debugAllowed && showAdjustPanel;
+  const isMeshOverlayActive = isAdjustOpen && adjustSubTab === 'mesh' && perspEnabled;
+  const isHandleEditZoomOut = isMeshOverlayActive && handleZoomOut;
+  const isFrameGuideActive = isAdjustOpen && adjustSubTab === 'stage';
+
+  // 調整パネルを開いている時はスマホでも正方形比率を保ち、端の切れ具合やハンドルを正確に確認できるようにする
   const mobilePreviewWrapClass =
-    mobilePreviewMode === 'large'
-      ? 'w-full aspect-square'
-      : mobileTab === 'color'
-        ? 'w-full h-[30dvh]'
-        : mobileTab === 'pattern'
-          ? 'w-full h-[35dvh]'
-          : mobileTab === 'order'
-            ? 'w-full h-[27dvh]'
-            : 'w-full aspect-square max-h-[48dvh]';
+    isAdjustOpen
+      ? 'w-full aspect-square max-h-[46dvh]'
+      : mobilePreviewMode === 'large'
+        ? 'w-full aspect-square'
+        : mobileTab === 'color'
+          ? 'w-full h-[30dvh]'
+          : mobileTab === 'pattern'
+            ? 'w-full h-[35dvh]'
+            : mobileTab === 'order'
+              ? 'w-full h-[27dvh]'
+              : 'w-full aspect-square max-h-[48dvh]';
+
+  const renderAdjustPanel = () => (
+    <ObiageFullAdjustPanel
+      adjustSubTab={adjustSubTab}
+      onChangeSubTab={setAdjustSubTab}
+      stageView={stageView}
+      onUpdateStageView={handleUpdateStageView}
+      groups={groups}
+      backDesatPct={backDesatPct}
+      activeGroupId={activeGroupId}
+      isolateActive={isolateActive}
+      perspEnabled={perspEnabled}
+      handleZoomOut={handleZoomOut}
+      copyGroupFeedback={copyGroupFeedback}
+      onSelectGroup={setActiveGroupId}
+      onToggleIsolate={() => setIsolateActive((p) => !p)}
+      onTogglePersp={setPerspEnabled}
+      onToggleHandleZoomOut={() => setHandleZoomOut((p) => !p)}
+      onApplyTestPattern={handleApplyTestPattern}
+      onUpdateCorner={handleUpdateCorner}
+      onUpdateField={handleUpdateGroupField}
+      onUpdateBackDesat={setBackDesatPct}
+      onCopyCode={handleCopyGroupCode}
+      onResetAll={handleResetAllAdjust}
+      onClose={() => setShowAdjustPanel(false)}
+    />
+  );
 
   const renderModeAndPresets = (compact: boolean) => (
     <div className="space-y-3">
@@ -1730,7 +2011,6 @@ export default function ObiagePage() {
         <button type="button" onClick={handleDownloadPreviewPng} disabled={isExporting || missingImages.length > 0} className="border border-neutral-300 bg-white py-2 text-[11px] hover:border-neutral-950 disabled:opacity-40">{isExporting ? '作成中...' : 'プレビュー保存'}</button>
       </div>
 
-      {/* 工場・PC向け 原寸プリント出力 */}
       <div className="border-t border-neutral-200 pt-3 space-y-2">
         <div className="flex justify-between items-baseline">
           <span className="font-mono text-[9.5px] text-neutral-500">PRINT DATA / {printDims.widthCm}×{printDims.heightCm}cm・{printDims.dpi}dpi 縦長</span>
@@ -1770,13 +2050,22 @@ export default function ObiagePage() {
       <main className="flex-1 min-h-0 flex flex-col lg:flex-row lg:w-full lg:max-w-[1480px] lg:mx-auto lg:px-10 lg:py-7 lg:gap-8 xl:gap-10 lg:items-start">
         {/* 左／上：プレビューステージ */}
         <div className={'w-full shrink-0 lg:w-[56%] lg:sticky lg:top-20 z-30 flex flex-col lg:gap-2.5 ' + (mobileCompactPreview ? 'hidden lg:flex' : 'flex')}>
-          <div className="bg-white lg:border lg:border-neutral-200 overflow-hidden">
+          <div className={'bg-white lg:border lg:border-neutral-200 ' + (isHandleEditZoomOut ? 'overflow-visible' : 'overflow-hidden')}>
             <div className="hidden lg:flex px-4 py-2.5 border-b border-neutral-200 items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2.5">
                 <span className="px-2.5 py-1 text-[11px] font-medium tracking-[0.06em] bg-neutral-950 text-white">{mode === 'tricolor' ? 'トリコロール帯揚げ' : '帯揚げ'}</span>
                 <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-400">{mode === 'tricolor' ? '40 : 100 : 40 cm' : 'SINGLE / ' + singleOutput.patternLabel}</span>
               </div>
               <div className="flex items-center gap-3">
+                {debugAllowed && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAdjustOpen}
+                    className={'px-2.5 py-1 text-[10.5px] border font-medium transition-colors ' + (showAdjustPanel ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white text-neutral-900 border-neutral-950 hover:bg-neutral-100')}
+                  >
+                    {showAdjustPanel ? '調整を閉じる ×' : 'サイズ・位置調整'}
+                  </button>
+                )}
                 <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200">
                   {([{ id: 'none', label: '陰影なし' }, { id: 'weak', label: '弱' }, { id: 'strong', label: '強' }] as const).map((o) => (
                     <button key={o.id} type="button" onClick={() => setShadingMode(o.id)} className={'px-2 py-0.5 text-[10px] ' + (shadingMode === o.id ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>{o.label}</button>
@@ -1786,14 +2075,16 @@ export default function ObiagePage() {
               </div>
             </div>
 
-            <div className={'relative bg-white p-0 overflow-hidden transition-all duration-150 lg:w-full lg:h-auto lg:max-h-none lg:aspect-square ' + mobilePreviewWrapClass}>
+            <div className={'relative bg-white p-0 transition-all duration-150 lg:w-full lg:h-auto lg:max-h-none lg:aspect-square ' + (isHandleEditZoomOut ? 'overflow-visible ' : 'overflow-hidden ') + mobilePreviewWrapClass}>
               <ObiagePreviewStage
                 layers={renderLayers} groups={groups} maskImages={maskImages} tileMipCache={tileMipCache}
                 shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
-                isolateGroupId={showAdjustPanel && isolateActive ? activeGroupId : null}
-                showMeshOverlay={debugAllowed && showAdjustPanel && perspEnabled}
+                isolateGroupId={isAdjustOpen && adjustSubTab === 'mesh' && isolateActive ? activeGroupId : null}
+                showMeshOverlay={isMeshOverlayActive}
+                handleEditZoomOut={isHandleEditZoomOut}
+                showFrameGuide={isFrameGuideActive}
                 activeGroupId={activeGroupId} onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
-                zoomFactor={PREVIEW_STAGE_ZOOM} maxRenderSize={900} onImageError={markImageFailed}
+                stageView={stageView} maxRenderSize={900} onImageError={markImageFailed}
               />
             </div>
 
@@ -1814,90 +2105,73 @@ export default function ObiagePage() {
                   <span className="font-mono text-[9.5px] text-neutral-500 truncate">{OBIAGE_WIDTH_CM}×{OBIAGE_TOTAL_LENGTH_CM}cm / {singleOutput.patternLabel}</span>
                 )}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button type="button" onClick={() => setMobilePreviewMode((m) => (m === 'auto' ? 'large' : 'auto'))} className="lg:hidden font-mono text-[9.5px] border border-neutral-300 bg-white px-1.5 py-0.5 text-neutral-700">
-                  {mobilePreviewMode === 'large' ? '標準' : '大画面'}
-                </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {debugAllowed && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAdjustOpen}
+                    className={'font-mono text-[9.5px] border px-2 py-0.5 ' + (showAdjustPanel ? 'border-neutral-950 bg-neutral-950 text-white' : 'border-neutral-950 bg-white text-neutral-950 font-medium')}
+                  >
+                    {showAdjustPanel ? '調整中 ×' : 'サイズ・位置調整'}
+                  </button>
+                )}
+                {!isAdjustOpen && (
+                  <button type="button" onClick={() => setMobilePreviewMode((m) => (m === 'auto' ? 'large' : 'auto'))} className="lg:hidden font-mono text-[9.5px] border border-neutral-300 bg-white px-1.5 py-0.5 text-neutral-700">
+                    {mobilePreviewMode === 'large' ? '標準' : '大画面'}
+                  </button>
+                )}
                 <button type="button" onClick={() => setShadingMode((m) => (m === 'weak' ? 'strong' : m === 'strong' ? 'none' : 'weak'))} className="lg:hidden font-mono text-[9.5px] text-neutral-600">陰影:{shadingMode === 'none' ? 'なし' : shadingMode === 'weak' ? '弱' : '強'}</button>
                 <button type="button" onClick={() => setIsZoomModalOpen(true)} className="font-mono text-[9.5px] text-neutral-700 underline underline-offset-2">拡大</button>
               </div>
             </div>
           </div>
 
-          {mode === 'tricolor' && (
+          {mode === 'tricolor' && !isAdjustOpen && (
             <div className="hidden lg:block">
               <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={activeZone} onSelectZone={handleSelectZone} onRotate={handleRotateBlocks} />
             </div>
           )}
-
-          {debugAllowed && (
-            <div className="hidden lg:flex flex-col gap-2">
-              <div className="flex justify-between items-center px-1">
-                <button type="button" onClick={() => setShowAdjustPanel((p) => !p)} className="font-mono text-[10px] underline text-neutral-600">{showAdjustPanel ? 'CLOSE MESH ADJUST ×' : 'MESH ADJUST (?debug=1)'}</button>
-              </div>
-              {showAdjustPanel && (
-                <ObiageMeshAdjustPanel
-                  groups={groups} backDesatPct={backDesatPct} activeGroupId={activeGroupId}
-                  isolateActive={isolateActive} perspEnabled={perspEnabled} copyGroupFeedback={copyGroupFeedback}
-                  onSelectGroup={setActiveGroupId} onToggleIsolate={() => setIsolateActive((p) => !p)}
-                  onTogglePersp={setPerspEnabled} onApplyTestStripe={handleApplyTestStripe}
-                  onUpdateCorner={handleUpdateCorner} onUpdateField={handleUpdateGroupField}
-                  onUpdateBackDesat={setBackDesatPct} onCopyCode={handleCopyGroupCode}
-                  onReset={() => { setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS)); setBackDesatPct(INITIAL_BACK_DESAT_PCT); }}
-                />
-              )}
-            </div>
-          )}
         </div>
 
-        {/* モバイル専用：選択中の1タブ分だけ表示 */}
+        {/* モバイル専用：調整モード中はどのタブでも調整パネルを最優先表示 */}
         <div className="lg:hidden flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white px-4 py-3">
-          {syncNotice && mobileTab !== 'order' && (
-            <div className="mb-3 border border-neutral-300 bg-neutral-50 px-2.5 py-1.5 text-[10.5px] text-neutral-700 flex items-center justify-between gap-2">
-              <span>{syncNotice}</span>
-              <button type="button" onClick={() => setSyncNotice(null)} className="text-neutral-400">×</button>
-            </div>
-          )}
-          {mobileTab === 'preview' && (
-            <div className="space-y-4">
-              {renderModeAndPresets(true)}
-              {mode === 'tricolor' && <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={activeZone} onSelectZone={(z) => { handleSelectZone(z); setMobileTab('pattern'); }} onRotate={handleRotateBlocks} compact />}
-              {debugAllowed && (
-                <div className="pt-1">
-                  <button type="button" onClick={() => setShowAdjustPanel((p) => !p)} className="font-mono text-[10px] underline text-neutral-600 mb-2">{showAdjustPanel ? 'CLOSE ADJUST ×' : 'MESH ADJUST'}</button>
-                  {showAdjustPanel && (
-                    <ObiageMeshAdjustPanel
-                      groups={groups} backDesatPct={backDesatPct} activeGroupId={activeGroupId}
-                      isolateActive={isolateActive} perspEnabled={perspEnabled} copyGroupFeedback={copyGroupFeedback}
-                      onSelectGroup={setActiveGroupId} onToggleIsolate={() => setIsolateActive((p) => !p)}
-                      onTogglePersp={setPerspEnabled} onApplyTestStripe={handleApplyTestStripe}
-                      onUpdateCorner={handleUpdateCorner} onUpdateField={handleUpdateGroupField}
-                      onUpdateBackDesat={setBackDesatPct} onCopyCode={handleCopyGroupCode}
-                      onReset={() => { setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS)); setBackDesatPct(INITIAL_BACK_DESAT_PCT); }}
-                    />
-                  )}
+          {isAdjustOpen ? (
+            renderAdjustPanel()
+          ) : (
+            <React.Fragment>
+              {syncNotice && mobileTab !== 'order' && (
+                <div className="mb-3 border border-neutral-300 bg-neutral-50 px-2.5 py-1.5 text-[10.5px] text-neutral-700 flex items-center justify-between gap-2">
+                  <span>{syncNotice}</span>
+                  <button type="button" onClick={() => setSyncNotice(null)} className="text-neutral-400">×</button>
                 </div>
               )}
-            </div>
+              {mobileTab === 'preview' && (
+                <div className="space-y-4">
+                  {renderModeAndPresets(true)}
+                  {mode === 'tricolor' && <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={activeZone} onSelectZone={(z) => { handleSelectZone(z); setMobileTab('pattern'); }} onRotate={handleRotateBlocks} compact />}
+                </div>
+              )}
+              {mobileTab === 'pattern' && (
+                <div className="space-y-3.5">
+                  {renderZoneSelector()}
+                  {renderPatternChoices()}
+                  {renderSizeControls()}
+                </div>
+              )}
+              {mobileTab === 'color' && (
+                <div className="space-y-3">
+                  {renderZoneSelector()}
+                  {renderColorSection(true)}
+                </div>
+              )}
+              {mobileTab === 'order' && renderOrderSection('m', true)}
+            </React.Fragment>
           )}
-          {mobileTab === 'pattern' && (
-            <div className="space-y-3.5">
-              {renderZoneSelector()}
-              {renderPatternChoices()}
-              {renderSizeControls()}
-            </div>
-          )}
-          {mobileTab === 'color' && (
-            <div className="space-y-3">
-              {renderZoneSelector()}
-              {renderColorSection(true)}
-            </div>
-          )}
-          {mobileTab === 'order' && renderOrderSection('m', true)}
         </div>
 
-        {/* PC専用：右側フラット操作パネル */}
+        {/* PC専用：右側操作パネル（調整モード中は最上段に調整パネルを表示） */}
         <div className="hidden lg:flex lg:w-[44%] flex-col gap-3">
+          {isAdjustOpen && renderAdjustPanel()}
           {syncNotice && (
             <div className="border border-neutral-300 bg-white px-3.5 py-2 text-[11px] text-neutral-700 flex items-center justify-between gap-2">
               <span>{syncNotice}</span>
@@ -1923,7 +2197,6 @@ export default function ObiagePage() {
         </div>
       </main>
 
-      {/* モバイル専用：下部固定タブバー（柄・寸法を統合した4タブ構成） */}
       <nav aria-label="帯揚げカスタム切替" className="lg:hidden shrink-0 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
         <div className="grid grid-cols-4 h-[52px]">
           {mobileTabs.map((tab) => {
@@ -1955,9 +2228,9 @@ export default function ObiagePage() {
               <ObiagePreviewStage
                 layers={renderLayers} groups={groups} maskImages={maskImages} tileMipCache={tileMipCache}
                 shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
-                isolateGroupId={null} showMeshOverlay={false} activeGroupId={activeGroupId}
-                onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
-                zoomFactor={1.12} maxRenderSize={1100} onImageError={markImageFailed}
+                isolateGroupId={null} showMeshOverlay={false} handleEditZoomOut={false} showFrameGuide={false}
+                activeGroupId={activeGroupId} onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
+                stageView={stageView} maxRenderSize={1100} onImageError={markImageFailed}
               />
             </div>
           </div>
