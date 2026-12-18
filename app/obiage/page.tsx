@@ -20,39 +20,13 @@ type ObiageMode = 'tricolor' | 'single';
 type ObiageZoneId = 'sideA' | 'center' | 'sideB';
 type ObiageLayerGroupId = 'back' | 'right' | 'left';
 type QuadCornerKey = 'tl' | 'tr' | 'br' | 'bl';
-type ObiagePatternType =
-  | 'plain'
-  | 'stripe'
-  | 'dot'
-  | 'grid'
-  | 'gingham'
-  | 'checker';
+type ObiagePatternType = 'plain' | 'stripe' | 'dot' | 'grid' | 'gingham' | 'checker';
 type ShadingMode = 'none' | 'weak' | 'strong';
+type GroupFieldKey = 'widthMm' | 'lengthMm' | 'scale' | 'texRot' | 'shiftX' | 'shiftY' | 'segments' | 'flatRot';
 
-interface Point2D {
-  x: number;
-  y: number;
-}
-
-interface HomographyMatrix {
-  a: number;
-  b: number;
-  c: number;
-  d: number;
-  e: number;
-  f: number;
-  g: number;
-  h: number;
-  valid: boolean;
-}
-
-interface ObiageQuadCorners {
-  tl: [number, number];
-  tr: [number, number];
-  br: [number, number];
-  bl: [number, number];
-}
-
+interface Point2D { x: number; y: number; }
+interface HomographyMatrix { a: number; b: number; c: number; d: number; e: number; f: number; g: number; h: number; valid: boolean; }
+interface ObiageQuadCorners { tl: [number, number]; tr: [number, number]; br: [number, number]; bl: [number, number]; }
 interface ObiageLayerGroupSpec {
   id: ObiageLayerGroupId;
   shortLabel: string;
@@ -68,7 +42,6 @@ interface ObiageLayerGroupSpec {
   segments: number;
   flatRot: number;
 }
-
 interface ObiagePatternState {
   patternType: ObiagePatternType;
   stripeDir: StripeDirection;
@@ -78,7 +51,6 @@ interface ObiagePatternState {
   primaryMm: number;
   secondaryMm: number;
 }
-
 interface ObiagePatternOutput {
   svgDataUrl: string;
   tileSizeMm: number;
@@ -86,27 +58,9 @@ interface ObiagePatternOutput {
   patternLabel: string;
   specSummary: string;
 }
-
-interface TricolorBlocks {
-  sideA: ObiagePatternState;
-  center: ObiagePatternState;
-  sideB: ObiagePatternState;
-}
-
-interface TricolorPreset {
-  id: string;
-  label: string;
-  suggestedTitle: string;
-  blocks: TricolorBlocks;
-}
-
-interface SinglePreset {
-  id: string;
-  label: string;
-  suggestedTitle: string;
-  pattern: ObiagePatternState;
-}
-
+interface TricolorBlocks { sideA: ObiagePatternState; center: ObiagePatternState; sideB: ObiagePatternState; }
+interface TricolorPreset { id: string; label: string; suggestedTitle: string; blocks: TricolorBlocks; }
+interface SinglePreset { id: string; label: string; suggestedTitle: string; pattern: ObiagePatternState; }
 interface ObiageRenderLayer {
   id: string;
   src: string;
@@ -117,19 +71,13 @@ interface ObiageRenderLayer {
   isBack: boolean;
 }
 
-// page.tsx のため export は付けず、調整後にこのブロックを上書きして確定する
 const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
   {
     id: 'back',
     shortLabel: '01 裏面',
     label: '折り返し裏（中央の裏）',
     filesLabel: 'obiage01.png',
-    quad: {
-      tl: [68.0, 17.0],
-      tr: [82.0, 19.0],
-      br: [75.0, 32.0],
-      bl: [64.0, 29.0],
-    },
+    quad: { tl: [68.0, 17.0], tr: [82.0, 19.0], br: [75.0, 32.0], bl: [64.0, 29.0] },
     widthMm: 120,
     lengthMm: 120,
     scale: 100,
@@ -144,12 +92,7 @@ const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
     shortLabel: '02・04 右面',
     label: '右面・本体（02 中央＋04 端A）',
     filesLabel: 'obiage02.png / obiage04.png',
-    quad: {
-      tl: [70.0, 15.0],
-      tr: [102.0, 19.0],
-      br: [55.0, 92.0],
-      bl: [-3.0, 78.0],
-    },
+    quad: { tl: [70.0, 15.0], tr: [102.0, 19.0], br: [55.0, 92.0], bl: [-3.0, 78.0] },
     widthMm: 160,
     lengthMm: 420,
     scale: 100,
@@ -164,12 +107,7 @@ const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
     shortLabel: '03・05 左面',
     label: '左羽根（03 中央＋05 端B）',
     filesLabel: 'obiage03.png / obiage05.png',
-    quad: {
-      tl: [73.0, 17.0],
-      tr: [76.0, 26.0],
-      br: [-3.0, 62.0],
-      bl: [-3.0, 38.0],
-    },
+    quad: { tl: [73.0, 17.0], tr: [76.0, 26.0], br: [-3.0, 62.0], bl: [-3.0, 38.0] },
     widthMm: 150,
     lengthMm: 440,
     scale: 100,
@@ -190,7 +128,6 @@ const OBIAGE_IMAGES = {
   rightOverlay: '/obiage04.png',
   leftOverlay: '/obiage05.png',
 };
-
 const ALL_OBIAGE_SRCS: string[] = [
   OBIAGE_IMAGES.back,
   OBIAGE_IMAGES.rightBase,
@@ -198,38 +135,21 @@ const ALL_OBIAGE_SRCS: string[] = [
   OBIAGE_IMAGES.rightOverlay,
   OBIAGE_IMAGES.leftOverlay,
 ];
-
-const GROUP_BADGE_NUMBERS: Record<ObiageLayerGroupId, string> = {
-  back: '1',
-  right: '2',
-  left: '3',
-};
-
-const CORNER_META: Array<{ key: QuadCornerKey; label: string; short: string }> =
-  [
-    { key: 'tl', label: 'TL 奥・左（上端）', short: 'TL' },
-    { key: 'tr', label: 'TR 奥・右（上端）', short: 'TR' },
-    { key: 'br', label: 'BR 手前・右（下端）', short: 'BR' },
-    { key: 'bl', label: 'BL 手前・左（下端）', short: 'BL' },
-  ];
+const GROUP_BADGE_NUMBERS: Record<ObiageLayerGroupId, string> = { back: '1', right: '2', left: '3' };
+const CORNER_META: Array<{ key: QuadCornerKey; label: string; short: string }> = [
+  { key: 'tl', label: 'TL 奥・左', short: 'TL' },
+  { key: 'tr', label: 'TR 奥・右', short: 'TR' },
+  { key: 'br', label: 'BR 手前・右', short: 'BR' },
+  { key: 'bl', label: 'BL 手前・左', short: 'BL' },
+];
 
 const OBIAGE_TOTAL_LENGTH_CM = 172;
 const OBIAGE_WIDTH_CM = 28.5;
-const OBIAGE_ZONE_CM: Record<ObiageZoneId, number> = {
-  sideA: 35,
-  center: 102,
-  sideB: 35,
-};
-
+const OBIAGE_ZONE_CM: Record<ObiageZoneId, number> = { sideA: 35, center: 102, sideB: 35 };
 const OBIAGE_LOGICAL_WIDTH_MM = 420;
 const TILE_CANVAS_SIZE = 384;
 const QUICK_ROT_DEGREES: number[] = [-90, 0, 90, 180];
-
-const SHADING_OPACITY: Record<ShadingMode, number> = {
-  none: 0,
-  weak: 0.55,
-  strong: 0.95,
-};
+const SHADING_OPACITY: Record<ShadingMode, number> = { none: 0, weak: 0.55, strong: 0.95 };
 
 const PATTERN_OPTIONS: Array<{ value: ObiagePatternType; label: string }> = [
   { value: 'plain', label: '無地' },
@@ -239,529 +159,130 @@ const PATTERN_OPTIONS: Array<{ value: ObiagePatternType; label: string }> = [
   { value: 'gingham', label: 'ギンガム' },
   { value: 'checker', label: '市松' },
 ];
-
 const PATTERN_LABELS: Record<ObiagePatternType, string> = {
-  plain: '無地',
-  stripe: '縞',
-  dot: '水玉',
-  grid: '格子',
-  gingham: 'ギンガム',
-  checker: '市松',
+  plain: '無地', stripe: '縞', dot: '水玉', grid: '格子', gingham: 'ギンガム', checker: '市松',
 };
-
-const ZONE_META: Array<{
-  id: ObiageZoneId;
-  shortLabel: string;
-  label: string;
-  partNote: string;
-}> = [
-  {
-    id: 'sideA',
-    shortLabel: '端A',
-    label: '端A（' + String(OBIAGE_ZONE_CM.sideA) + 'cm）',
-    partNote: '04 手前',
-  },
-  {
-    id: 'center',
-    shortLabel: '中央',
-    label: '中央（' + String(OBIAGE_ZONE_CM.center) + 'cm）',
-    partNote: '02・03・01裏',
-  },
-  {
-    id: 'sideB',
-    shortLabel: '端B',
-    label: '端B（' + String(OBIAGE_ZONE_CM.sideB) + 'cm）',
-    partNote: '05 左端',
-  },
+const ZONE_META: Array<{ id: ObiageZoneId; shortLabel: string; label: string; partNote: string }> = [
+  { id: 'sideA', shortLabel: '端A', label: '端A（35cm）', partNote: '04 手前' },
+  { id: 'center', shortLabel: '中央', label: '中央（102cm）', partNote: '02・03・01裏' },
+  { id: 'sideB', shortLabel: '端B', label: '端B（35cm）', partNote: '05 左端' },
 ];
+
+const mkPat = (
+  patternType: ObiagePatternType,
+  bgColor: string,
+  patternColor: string,
+  primaryMm: number,
+  secondaryMm: number,
+  stripeDir: StripeDirection = 'vertical',
+  dotLayout: DotLayout = 'staggered'
+): ObiagePatternState => ({ patternType, stripeDir, dotLayout, bgColor, patternColor, primaryMm, secondaryMm });
 
 const DEFAULT_TRICOLOR_BLOCKS: TricolorBlocks = {
-  sideA: {
-    patternType: 'dot',
-    stripeDir: 'vertical',
-    dotLayout: 'staggered',
-    bgColor: '#7ebea5', // 青磁
-    patternColor: '#f3f3f2', // 白練
-    primaryMm: 4,
-    secondaryMm: 9,
-  },
-  center: {
-    patternType: 'plain',
-    stripeDir: 'vertical',
-    dotLayout: 'staggered',
-    bgColor: '#f6f5ec', // 生成
-    patternColor: '#163b5c', // 藍色
-    primaryMm: 10,
-    secondaryMm: 10,
-  },
-  sideB: {
-    patternType: 'stripe',
-    stripeDir: 'horizontal',
-    dotLayout: 'staggered',
-    bgColor: '#f3f3f2', // 白練
-    patternColor: '#b94047', // 臙脂
-    primaryMm: 4,
-    secondaryMm: 6,
-  },
+  sideA: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9),
+  center: mkPat('plain', '#f6f5ec', '#163b5c', 10, 10),
+  sideB: mkPat('stripe', '#f3f3f2', '#b94047', 4, 6, 'horizontal'),
 };
-
-const DEFAULT_SINGLE_PATTERN: ObiagePatternState = {
-  patternType: 'stripe',
-  stripeDir: 'vertical',
-  dotLayout: 'staggered',
-  bgColor: '#f6f5ec', // 生成
-  patternColor: '#163b5c', // 藍色
-  primaryMm: 6,
-  secondaryMm: 8,
-};
+const DEFAULT_SINGLE_PATTERN: ObiagePatternState = mkPat('stripe', '#f6f5ec', '#163b5c', 6, 8);
 
 const TRICOLOR_PRESETS: TricolorPreset[] = [
-  {
-    id: 'mix-dot-stripe',
-    label: '水玉×無地×縞',
-    suggestedTitle: '青磁水玉と臙脂縞のトリコロール',
-    blocks: {
-      sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA },
-      center: { ...DEFAULT_TRICOLOR_BLOCKS.center },
-      sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB },
-    },
-  },
-  {
-    id: 'classic-no3',
-    label: '山吹×紅×漆黒',
-    suggestedTitle: '山吹と紅のトリコロール',
-    blocks: {
-      sideA: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#e6b422',
-        patternColor: '#17161a',
-        primaryMm: 8,
-        secondaryMm: 8,
-      },
-      center: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#a22041',
-        patternColor: '#f3f3f2',
-        primaryMm: 8,
-        secondaryMm: 8,
-      },
-      sideB: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#17161a',
-        patternColor: '#f3f3f2',
-        primaryMm: 8,
-        secondaryMm: 8,
-      },
-    },
-  },
-  {
-    id: 'pastel-toki',
-    label: '鴇×青磁×生成',
-    suggestedTitle: '鴇と青磁のトリコロール',
-    blocks: {
-      sideA: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#f4b3c2',
-        patternColor: '#f3f3f2',
-        primaryMm: 6,
-        secondaryMm: 8,
-      },
-      center: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#7ebea5',
-        patternColor: '#f3f3f2',
-        primaryMm: 6,
-        secondaryMm: 8,
-      },
-      sideB: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#f2eada',
-        patternColor: '#b94047',
-        primaryMm: 6,
-        secondaryMm: 8,
-      },
-    },
-  },
-  {
-    id: 'modern-ichimatsu',
-    label: '紺×白練×市松',
-    suggestedTitle: '紺と市松のトリコロール',
-    blocks: {
-      sideA: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#223a70',
-        patternColor: '#f3f3f2',
-        primaryMm: 10,
-        secondaryMm: 10,
-      },
-      center: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#f3f3f2',
-        patternColor: '#17161a',
-        primaryMm: 10,
-        secondaryMm: 10,
-      },
-      sideB: {
-        patternType: 'checker',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#f6f5ec',
-        patternColor: '#17161a',
-        primaryMm: 10,
-        secondaryMm: 10,
-      },
-    },
-  },
-  {
-    id: 'grid-enji',
-    label: '臙脂×生成×紺格子',
-    suggestedTitle: '臙脂と紺格子のトリコロール',
-    blocks: {
-      sideA: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#b94047',
-        patternColor: '#f3f3f2',
-        primaryMm: 3,
-        secondaryMm: 10,
-      },
-      center: {
-        patternType: 'plain',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#f6f5ec',
-        patternColor: '#223a70',
-        primaryMm: 3,
-        secondaryMm: 10,
-      },
-      sideB: {
-        patternType: 'grid',
-        stripeDir: 'vertical',
-        dotLayout: 'staggered',
-        bgColor: '#f3f3f2',
-        patternColor: '#223a70',
-        primaryMm: 2,
-        secondaryMm: 10,
-      },
-    },
-  },
+  { id: 'mix-dot-stripe', label: '水玉×無地×縞', suggestedTitle: '青磁水玉と臙脂縞のトリコロール', blocks: { sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA }, center: { ...DEFAULT_TRICOLOR_BLOCKS.center }, sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB } } },
+  { id: 'classic-no3', label: '山吹×紅×漆黒', suggestedTitle: '山吹と紅のトリコロール', blocks: { sideA: mkPat('plain', '#e6b422', '#17161a', 8, 8), center: mkPat('plain', '#a22041', '#f3f3f2', 8, 8), sideB: mkPat('plain', '#17161a', '#f3f3f2', 8, 8) } },
+  { id: 'pastel-toki', label: '鴇×青磁×生成', suggestedTitle: '鴇と青磁のトリコロール', blocks: { sideA: mkPat('plain', '#f4b3c2', '#f3f3f2', 6, 8), center: mkPat('plain', '#7ebea5', '#f3f3f2', 6, 8), sideB: mkPat('plain', '#f2eada', '#b94047', 6, 8) } },
+  { id: 'modern-ichimatsu', label: '紺×白練×市松', suggestedTitle: '紺と市松のトリコロール', blocks: { sideA: mkPat('plain', '#223a70', '#f3f3f2', 10, 10), center: mkPat('plain', '#f3f3f2', '#17161a', 10, 10), sideB: mkPat('checker', '#f6f5ec', '#17161a', 10, 10) } },
+  { id: 'grid-enji', label: '臙脂×生成×紺格子', suggestedTitle: '臙脂と紺格子のトリコロール', blocks: { sideA: mkPat('plain', '#b94047', '#f3f3f2', 3, 10), center: mkPat('plain', '#f6f5ec', '#223a70', 3, 10), sideB: mkPat('grid', '#f3f3f2', '#223a70', 2, 10) } },
 ];
-
 const SINGLE_PRESETS: SinglePreset[] = [
-  {
-    id: 'single-plain-kinari',
-    label: '生成 無地',
-    suggestedTitle: '生成の無地帯揚げ',
-    pattern: {
-      patternType: 'plain',
-      stripeDir: 'vertical',
-      dotLayout: 'staggered',
-      bgColor: '#f6f5ec',
-      patternColor: '#163b5c',
-      primaryMm: 10,
-      secondaryMm: 10,
-    },
-  },
-  {
-    id: 'single-checker-ai',
-    label: '市松（生成×藍）',
-    suggestedTitle: '藍色の市松帯揚げ',
-    pattern: {
-      patternType: 'checker',
-      stripeDir: 'vertical',
-      dotLayout: 'staggered',
-      bgColor: '#f6f5ec',
-      patternColor: '#163b5c',
-      primaryMm: 10,
-      secondaryMm: 10,
-    },
-  },
-  {
-    id: 'single-stripe-sumi',
-    label: '縦縞（白練×漆黒）',
-    suggestedTitle: '漆黒縦縞の帯揚げ',
-    pattern: {
-      patternType: 'stripe',
-      stripeDir: 'vertical',
-      dotLayout: 'staggered',
-      bgColor: '#f3f3f2',
-      patternColor: '#17161a',
-      primaryMm: 4,
-      secondaryMm: 6,
-    },
-  },
-  {
-    id: 'single-dot-seiji',
-    label: '水玉（青磁×白練）',
-    suggestedTitle: '青磁水玉の帯揚げ',
-    pattern: {
-      patternType: 'dot',
-      stripeDir: 'vertical',
-      dotLayout: 'staggered',
-      bgColor: '#7ebea5',
-      patternColor: '#f3f3f2',
-      primaryMm: 4,
-      secondaryMm: 9,
-    },
-  },
-  {
-    id: 'single-grid-kon',
-    label: '格子（白練×紺）',
-    suggestedTitle: '紺格子の帯揚げ',
-    pattern: {
-      patternType: 'grid',
-      stripeDir: 'vertical',
-      dotLayout: 'staggered',
-      bgColor: '#f3f3f2',
-      patternColor: '#223a70',
-      primaryMm: 2,
-      secondaryMm: 12,
-    },
-  },
+  { id: 's-plain', label: '生成 無地', suggestedTitle: '生成の無地帯揚げ', pattern: mkPat('plain', '#f6f5ec', '#163b5c', 10, 10) },
+  { id: 's-checker', label: '市松（生成×藍）', suggestedTitle: '藍色の市松帯揚げ', pattern: mkPat('checker', '#f6f5ec', '#163b5c', 10, 10) },
+  { id: 's-stripe', label: '縦縞（白練×漆黒）', suggestedTitle: '漆黒縦縞の帯揚げ', pattern: mkPat('stripe', '#f3f3f2', '#17161a', 4, 6) },
+  { id: 's-dot', label: '水玉（青磁×白練）', suggestedTitle: '青磁水玉の帯揚げ', pattern: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9) },
+  { id: 's-grid', label: '格子（白練×紺）', suggestedTitle: '紺格子の帯揚げ', pattern: mkPat('grid', '#f3f3f2', '#223a70', 2, 12) },
 ];
 
-function cloneGroups(groups: ObiageLayerGroupSpec[]): ObiageLayerGroupSpec[] {
-  return groups.map((g) => ({
-    id: g.id,
-    shortLabel: g.shortLabel,
-    label: g.label,
-    filesLabel: g.filesLabel,
-    quad: {
-      tl: [g.quad.tl[0], g.quad.tl[1]],
-      tr: [g.quad.tr[0], g.quad.tr[1]],
-      br: [g.quad.br[0], g.quad.br[1]],
-      bl: [g.quad.bl[0], g.quad.bl[1]],
-    },
-    widthMm: g.widthMm,
-    lengthMm: g.lengthMm,
-    scale: g.scale,
-    texRot: g.texRot,
-    shiftX: g.shiftX,
-    shiftY: g.shiftY,
-    segments: g.segments,
-    flatRot: g.flatRot,
+const cloneGroups = (groups: ObiageLayerGroupSpec[]): ObiageLayerGroupSpec[] =>
+  groups.map((g) => ({
+    ...g,
+    quad: { tl: [g.quad.tl[0], g.quad.tl[1]], tr: [g.quad.tr[0], g.quad.tr[1]], br: [g.quad.br[0], g.quad.br[1]], bl: [g.quad.bl[0], g.quad.bl[1]] },
   }));
-}
 
-function getQuadCorner(
-  quad: ObiageQuadCorners,
-  key: QuadCornerKey
-): [number, number] {
-  if (key === 'tl') return quad.tl;
-  if (key === 'tr') return quad.tr;
-  if (key === 'br') return quad.br;
-  return quad.bl;
-}
+const getQuadCorner = (quad: ObiageQuadCorners, key: QuadCornerKey): [number, number] => quad[key];
+const withQuadCorner = (quad: ObiageQuadCorners, key: QuadCornerKey, nextPt: [number, number]): ObiageQuadCorners => ({
+  ...quad,
+  [key]: [Math.round(Math.max(-25, Math.min(125, nextPt[0])) * 10) / 10, Math.round(Math.max(-25, Math.min(125, nextPt[1])) * 10) / 10],
+});
+const fmtTuple = (pt: [number, number]): string => '[' + pt[0].toFixed(1) + ', ' + pt[1].toFixed(1) + ']';
+const fmtSignedDeg = (deg: number): string => {
+  const r = Math.round(deg * 10) / 10;
+  return (r > 0 ? '+' : '') + String(r) + '°';
+};
 
-function withQuadCorner(
-  quad: ObiageQuadCorners,
-  key: QuadCornerKey,
-  nextPt: [number, number]
-): ObiageQuadCorners {
-  const rx = Math.round(Math.max(-25, Math.min(125, nextPt[0])) * 10) / 10;
-  const ry = Math.round(Math.max(-25, Math.min(125, nextPt[1])) * 10) / 10;
-  const updated: [number, number] = [rx, ry];
-  if (key === 'tl') return { ...quad, tl: updated };
-  if (key === 'tr') return { ...quad, tr: updated };
-  if (key === 'br') return { ...quad, br: updated };
-  return { ...quad, bl: updated };
-}
-
-function formatTuple(pt: [number, number]): string {
-  return '[' + pt[0].toFixed(1) + ', ' + pt[1].toFixed(1) + ']';
-}
-
-function formatGroupsAsCode(
-  groups: ObiageLayerGroupSpec[],
-  backDesatPct: number
-): string {
-  const lines: string[] = [
-    'const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [',
-  ];
+function formatGroupsAsCode(groups: ObiageLayerGroupSpec[], backDesatPct: number): string {
+  const lines = ['const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = ['];
   for (let i = 0; i < groups.length; i += 1) {
     const g = groups[i];
     lines.push('  {');
-    lines.push("    id: '" + g.id + "',");
-    lines.push("    shortLabel: '" + g.shortLabel + "',");
-    lines.push("    label: '" + g.label + "',");
-    lines.push("    filesLabel: '" + g.filesLabel + "',");
-    lines.push('    quad: {');
-    lines.push('      tl: ' + formatTuple(g.quad.tl) + ',');
-    lines.push('      tr: ' + formatTuple(g.quad.tr) + ',');
-    lines.push('      br: ' + formatTuple(g.quad.br) + ',');
-    lines.push('      bl: ' + formatTuple(g.quad.bl) + ',');
-    lines.push('    },');
-    lines.push('    widthMm: ' + String(Math.round(g.widthMm)) + ',');
-    lines.push('    lengthMm: ' + String(Math.round(g.lengthMm)) + ',');
-    lines.push('    scale: ' + String(Math.round(g.scale)) + ',');
-    lines.push('    texRot: ' + String(Math.round(g.texRot * 10) / 10) + ',');
-    lines.push('    shiftX: ' + String(Math.round(g.shiftX * 10) / 10) + ',');
-    lines.push('    shiftY: ' + String(Math.round(g.shiftY * 10) / 10) + ',');
-    lines.push('    segments: ' + String(Math.round(g.segments)) + ',');
-    lines.push('    flatRot: ' + String(Math.round(g.flatRot * 10) / 10) + ',');
+    lines.push("    id: '" + g.id + "', shortLabel: '" + g.shortLabel + "', label: '" + g.label + "', filesLabel: '" + g.filesLabel + "',");
+    lines.push('    quad: { tl: ' + fmtTuple(g.quad.tl) + ', tr: ' + fmtTuple(g.quad.tr) + ', br: ' + fmtTuple(g.quad.br) + ', bl: ' + fmtTuple(g.quad.bl) + ' },');
+    lines.push('    widthMm: ' + Math.round(g.widthMm) + ', lengthMm: ' + Math.round(g.lengthMm) + ', scale: ' + Math.round(g.scale) + ', texRot: ' + (Math.round(g.texRot * 10) / 10) + ', shiftX: ' + (Math.round(g.shiftX * 10) / 10) + ', shiftY: ' + (Math.round(g.shiftY * 10) / 10) + ', segments: ' + Math.round(g.segments) + ', flatRot: ' + (Math.round(g.flatRot * 10) / 10) + ',');
     lines.push('  },');
   }
   lines.push('];');
-  lines.push(
-    'const INITIAL_BACK_DESAT_PCT = ' + String(Math.round(backDesatPct)) + ';'
-  );
+  lines.push('const INITIAL_BACK_DESAT_PCT = ' + Math.round(backDesatPct) + ';');
   return lines.join('\n');
 }
 
-// 単位正方形 [0,1]^2 を任意の4角形へ写す射影変換（3×3ホモグラフィ）
-function computeUnitSquareToQuadHomography(
-  quad: ObiageQuadCorners,
-  width: number,
-  height: number
-): HomographyMatrix {
-  const x0 = (quad.tl[0] / 100) * width;
-  const y0 = (quad.tl[1] / 100) * height;
-  const x1 = (quad.tr[0] / 100) * width;
-  const y1 = (quad.tr[1] / 100) * height;
-  const x2 = (quad.br[0] / 100) * width;
-  const y2 = (quad.br[1] / 100) * height;
-  const x3 = (quad.bl[0] / 100) * width;
-  const y3 = (quad.bl[1] / 100) * height;
-
-  const dx1 = x1 - x2;
-  const dy1 = y1 - y2;
-  const dx2 = x3 - x2;
-  const dy2 = y3 - y2;
-  const sx = x0 - x1 + x2 - x3;
-  const sy = y0 - y1 + y2 - y3;
-
+function computeHomography(quad: ObiageQuadCorners, width: number, height: number): HomographyMatrix {
+  const x0 = (quad.tl[0] / 100) * width, y0 = (quad.tl[1] / 100) * height;
+  const x1 = (quad.tr[0] / 100) * width, y1 = (quad.tr[1] / 100) * height;
+  const x2 = (quad.br[0] / 100) * width, y2 = (quad.br[1] / 100) * height;
+  const x3 = (quad.bl[0] / 100) * width, y3 = (quad.bl[1] / 100) * height;
+  const dx1 = x1 - x2, dy1 = y1 - y2, dx2 = x3 - x2, dy2 = y3 - y2;
+  const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
   if (Math.abs(sx) < 1e-5 && Math.abs(sy) < 1e-5) {
-    return {
-      a: x1 - x0,
-      b: x2 - x1,
-      c: x0,
-      d: y1 - y0,
-      e: y2 - y1,
-      f: y0,
-      g: 0,
-      h: 0,
-      valid: true,
-    };
+    return { a: x1 - x0, b: x2 - x1, c: x0, d: y1 - y0, e: y2 - y1, f: y0, g: 0, h: 0, valid: true };
   }
-
   const denom = dx1 * dy2 - dx2 * dy1;
-  if (Math.abs(denom) < 1e-5) {
-    return { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0, valid: false };
-  }
-
+  if (Math.abs(denom) < 1e-5) return { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0, valid: false };
   const g = (sx * dy2 - dx2 * sy) / denom;
   const h = (dx1 * sy - sx * dy1) / denom;
-  if (!Number.isFinite(g) || !Number.isFinite(h)) {
-    return { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0, valid: false };
-  }
-
-  return {
-    a: x1 - x0 + g * x1,
-    b: x3 - x0 + h * x3,
-    c: x0,
-    d: y1 - y0 + g * y1,
-    e: y3 - y0 + h * y3,
-    f: y0,
-    g,
-    h,
-    valid: true,
-  };
+  if (!Number.isFinite(g) || !Number.isFinite(h)) return { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0, h: 0, valid: false };
+  return { a: x1 - x0 + g * x1, b: x3 - x0 + h * x3, c: x0, d: y1 - y0 + g * y1, e: y3 - y0 + h * y3, f: y0, g, h, valid: true };
 }
 
-function projectUnitToQuad(
-  h: HomographyMatrix,
-  quad: ObiageQuadCorners,
-  u: number,
-  v: number,
-  width: number,
-  height: number
-): Point2D {
+function projectQuad(h: HomographyMatrix, q: ObiageQuadCorners, u: number, v: number, width: number, height: number): Point2D {
   if (h.valid) {
     const w = h.g * u + h.h * v + 1;
     if (Number.isFinite(w) && w > 0.05) {
       const x = (h.a * u + h.b * v + h.c) / w;
       const y = (h.d * u + h.e * v + h.f) / w;
-      if (Number.isFinite(x) && Number.isFinite(y)) {
-        return { x, y };
-      }
+      if (Number.isFinite(x) && Number.isFinite(y)) return { x, y };
     }
   }
-
-  // 角が交差した場合などのフォールバック（双線形補間）
-  const mu = 1 - u;
-  const mv = 1 - v;
-  const x =
-    (mu * mv * quad.tl[0] +
-      u * mv * quad.tr[0] +
-      u * v * quad.br[0] +
-      mu * v * quad.bl[0]) *
-    (width / 100);
-  const y =
-    (mu * mv * quad.tl[1] +
-      u * mv * quad.tr[1] +
-      u * v * quad.br[1] +
-      mu * v * quad.bl[1]) *
-    (height / 100);
-  return { x, y };
+  const mu = 1 - u, mv = 1 - v;
+  return {
+    x: (mu * mv * q.tl[0] + u * mv * q.tr[0] + u * v * q.br[0] + mu * v * q.bl[0]) * (width / 100),
+    y: (mu * mv * q.tl[1] + u * mv * q.tr[1] + u * v * q.br[1] + mu * v * q.bl[1]) * (height / 100),
+  };
 }
 
-function expandTriangleVertex(
-  pt: Point2D,
-  cx: number,
-  cy: number,
-  expandPx: number
-): Point2D {
-  const vx = pt.x - cx;
-  const vy = pt.y - cy;
-  const len = Math.hypot(vx, vy);
-  if (len < 1e-4) return pt;
-  return {
-    x: pt.x + (vx / len) * expandPx,
-    y: pt.y + (vy / len) * expandPx,
-  };
+function expandPt(pt: Point2D, cx: number, cy: number, px: number): Point2D {
+  const vx = pt.x - cx, vy = pt.y - cy, len = Math.hypot(vx, vy);
+  return len < 1e-4 ? pt : { x: pt.x + (vx / len) * px, y: pt.y + (vy / len) * px };
 }
 
 function drawTexturedTriangle(
   ctx: CanvasRenderingContext2D,
   pattern: CanvasPattern,
-  d0: Point2D,
-  d1: Point2D,
-  d2: Point2D,
-  s0: Point2D,
-  s1: Point2D,
-  s2: Point2D,
+  d0: Point2D, d1: Point2D, d2: Point2D,
+  s0: Point2D, s1: Point2D, s2: Point2D,
   expandPx: number
 ) {
-  const ds1x = s1.x - s0.x;
-  const ds1y = s1.y - s0.y;
-  const ds2x = s2.x - s0.x;
-  const ds2y = s2.y - s0.y;
+  const ds1x = s1.x - s0.x, ds1y = s1.y - s0.y, ds2x = s2.x - s0.x, ds2y = s2.y - s0.y;
   const det = ds1x * ds2y - ds2x * ds1y;
   if (Math.abs(det) < 1e-5) return;
-
-  const dd1x = d1.x - d0.x;
-  const dd1y = d1.y - d0.y;
-  const dd2x = d2.x - d0.x;
-  const dd2y = d2.y - d0.y;
-  const destDet = dd1x * dd2y - dd2x * dd1y;
-  if (Math.abs(destDet) < 0.05) return;
+  const dd1x = d1.x - d0.x, dd1y = d1.y - d0.y, dd2x = d2.x - d0.x, dd2y = d2.y - d0.y;
+  if (Math.abs(dd1x * dd2y - dd2x * dd1y) < 0.05) return;
 
   const a = (dd1x * ds2y - dd2x * ds1y) / det;
   const b = (dd1y * ds2y - dd2y * ds1y) / det;
@@ -770,21 +291,11 @@ function drawTexturedTriangle(
   const e = d0.x - a * s0.x - c * s0.y;
   const f = d0.y - b * s0.x - d * s0.y;
 
-  const cx = (d0.x + d1.x + d2.x) / 3;
-  const cy = (d0.y + d1.y + d2.y) / 3;
-  const e0 = expandTriangleVertex(d0, cx, cy, expandPx);
-  const e1 = expandTriangleVertex(d1, cx, cy, expandPx);
-  const e2 = expandTriangleVertex(d2, cx, cy, expandPx);
-
-  const minU = Math.min(s0.x, s1.x, s2.x);
-  const maxU = Math.max(s0.x, s1.x, s2.x);
-  const minV = Math.min(s0.y, s1.y, s2.y);
-  const maxV = Math.max(s0.y, s1.y, s2.y);
-  const pad = Math.max(
-    14,
-    Math.abs(maxU - minU) * 0.35,
-    Math.abs(maxV - minV) * 0.35
-  );
+  const cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3;
+  const e0 = expandPt(d0, cx, cy, expandPx), e1 = expandPt(d1, cx, cy, expandPx), e2 = expandPt(d2, cx, cy, expandPx);
+  const minU = Math.min(s0.x, s1.x, s2.x), maxU = Math.max(s0.x, s1.x, s2.x);
+  const minV = Math.min(s0.y, s1.y, s2.y), maxV = Math.max(s0.y, s1.y, s2.y);
+  const pad = Math.max(14, (maxU - minU) * 0.35, (maxV - minV) * 0.35);
 
   ctx.save();
   ctx.beginPath();
@@ -793,41 +304,50 @@ function drawTexturedTriangle(
   ctx.lineTo(e2.x, e2.y);
   ctx.closePath();
   ctx.clip();
-
   ctx.transform(a, b, c, d, e, f);
   ctx.fillStyle = pattern;
-  ctx.fillRect(
-    minU - pad,
-    minV - pad,
-    maxU - minU + pad * 2,
-    maxV - minV + pad * 2
-  );
+  ctx.fillRect(minU - pad, minV - pad, maxU - minU + pad * 2, maxV - minV + pad * 2);
   ctx.restore();
 }
 
-function mapFabricSourcePoint(
-  u: number,
-  v: number,
-  group: ObiageLayerGroupSpec,
-  tileSizeMm: number,
-  tilePx: number
-): Point2D {
-  const xmm = (u - 0.5) * group.widthMm;
-  const ymm = (v - 0.5) * group.lengthMm;
-  const rad = (-group.texRot * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const rx = xmm * cos - ymm * sin;
-  const ry = xmm * sin + ymm * cos;
-  const effTileMm = Math.max(1, tileSizeMm * (group.scale / 100));
-  return {
-    x: (rx / effTileMm - group.shiftX / 100) * tilePx,
-    y: (ry / effTileMm - group.shiftY / 100) * tilePx,
-  };
+function mapFabricPt(u: number, v: number, g: ObiageLayerGroupSpec, tileSizeMm: number, tilePx: number): Point2D {
+  const xmm = (u - 0.5) * g.widthMm, ymm = (v - 0.5) * g.lengthMm;
+  const rad = (-g.texRot * Math.PI) / 180;
+  const cos = Math.cos(rad), sin = Math.sin(rad);
+  const rx = xmm * cos - ymm * sin, ry = xmm * sin + ymm * cos;
+  const effMm = Math.max(1, tileSizeMm * (g.scale / 100));
+  return { x: (rx / effMm - g.shiftX / 100) * tilePx, y: (ry / effMm - g.shiftY / 100) * tilePx };
 }
 
-function drawPerspectiveObiageLayer(params: {
+function applyBacksideDesaturation(ctx: CanvasRenderingContext2D, w: number, h: number, desatPct: number) {
+  if (desatPct <= 0) return;
+  const ratio = Math.max(0, Math.min(1, desatPct / 100));
+  const sat = 1 - ratio, veil = ratio * 0.14;
+  try {
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const nr = luma + (r - luma) * sat;
+      const ng = luma + (g - luma) * sat;
+      const nb = luma + (b - luma) * sat;
+      data[i] = Math.round(nr + (248 - nr) * veil);
+      data[i + 1] = Math.round(ng + (248 - ng) * veil);
+      data[i + 2] = Math.round(nb + (248 - nb) * veil);
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    ctx.save();
+    ctx.fillStyle = 'rgba(245,245,245,' + (ratio * 0.38).toFixed(2) + ')';
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+}
+
+function drawPerspectiveLayer(p: {
   targetCtx: CanvasRenderingContext2D;
+  scratch: HTMLCanvasElement;
   width: number;
   height: number;
   maskImg: HTMLImageElement;
@@ -839,33 +359,20 @@ function drawPerspectiveObiageLayer(params: {
   perspEnabled: boolean;
   isBack: boolean;
   backDesatPct: number;
-  applyDesatInCanvas: boolean;
+  applyDesat: boolean;
   shadingOpacity: number;
-  applyShadingInCanvas: boolean;
+  applyShading: boolean;
 }) {
-  const {
-    targetCtx,
-    width,
-    height,
-    maskImg,
-    tileCanvas,
-    patternType,
-    output,
-    group,
-    fillMissingBg,
-    perspEnabled,
-    isBack,
-    backDesatPct,
-    applyDesatInCanvas,
-    shadingOpacity,
-    applyShadingInCanvas,
-  } = params;
-
-  const layerCanvas = document.createElement('canvas');
-  layerCanvas.width = width;
-  layerCanvas.height = height;
-  const lCtx = layerCanvas.getContext('2d');
+  const { targetCtx, scratch, width, height, maskImg, tileCanvas, patternType, output, group, fillMissingBg, perspEnabled, isBack, backDesatPct, applyDesat, shadingOpacity, applyShading } = p;
+  if (scratch.width !== width) scratch.width = width;
+  if (scratch.height !== height) scratch.height = height;
+  const lCtx = scratch.getContext('2d');
   if (!lCtx) return;
+
+  lCtx.setTransform(1, 0, 0, 1, 0, 0);
+  lCtx.globalCompositeOperation = 'source-over';
+  lCtx.globalAlpha = 1;
+  lCtx.clearRect(0, 0, width, height);
 
   if (fillMissingBg || !perspEnabled) {
     lCtx.fillStyle = output.bgColor;
@@ -877,97 +384,34 @@ function drawPerspectiveObiageLayer(params: {
       if (!fillMissingBg) {
         lCtx.fillStyle = output.bgColor;
         lCtx.beginPath();
-        lCtx.moveTo(
-          (group.quad.tl[0] / 100) * width,
-          (group.quad.tl[1] / 100) * height
-        );
-        lCtx.lineTo(
-          (group.quad.tr[0] / 100) * width,
-          (group.quad.tr[1] / 100) * height
-        );
-        lCtx.lineTo(
-          (group.quad.br[0] / 100) * width,
-          (group.quad.br[1] / 100) * height
-        );
-        lCtx.lineTo(
-          (group.quad.bl[0] / 100) * width,
-          (group.quad.bl[1] / 100) * height
-        );
+        lCtx.moveTo((group.quad.tl[0] / 100) * width, (group.quad.tl[1] / 100) * height);
+        lCtx.lineTo((group.quad.tr[0] / 100) * width, (group.quad.tr[1] / 100) * height);
+        lCtx.lineTo((group.quad.br[0] / 100) * width, (group.quad.br[1] / 100) * height);
+        lCtx.lineTo((group.quad.bl[0] / 100) * width, (group.quad.bl[1] / 100) * height);
         lCtx.closePath();
         lCtx.fill();
       }
     } else if (tileCanvas) {
       const pattern = lCtx.createPattern(tileCanvas, 'repeat');
       if (pattern) {
-        const h = computeUnitSquareToQuadHomography(group.quad, width, height);
+        const h = computeHomography(group.quad, width, height);
         const vSegs = Math.max(4, Math.min(24, Math.round(group.segments)));
         const uSegs = Math.max(4, Math.min(16, Math.round(vSegs * 0.65)));
         const expandPx = Math.max(0.65, Math.min(width, height) * 0.0008);
-
         for (let j = 0; j < vSegs; j += 1) {
-          const v0 = j / vSegs;
-          const v1 = (j + 1) / vSegs;
-
+          const v0 = j / vSegs, v1 = (j + 1) / vSegs;
           for (let i = 0; i < uSegs; i += 1) {
-            const u0 = i / uSegs;
-            const u1 = (i + 1) / uSegs;
-
-            const d00 = projectUnitToQuad(h, group.quad, u0, v0, width, height);
-            const d10 = projectUnitToQuad(h, group.quad, u1, v0, width, height);
-            const d11 = projectUnitToQuad(h, group.quad, u1, v1, width, height);
-            const d01 = projectUnitToQuad(h, group.quad, u0, v1, width, height);
-
-            const s00 = mapFabricSourcePoint(
-              u0,
-              v0,
-              group,
-              output.tileSizeMm,
-              tileCanvas.width
-            );
-            const s10 = mapFabricSourcePoint(
-              u1,
-              v0,
-              group,
-              output.tileSizeMm,
-              tileCanvas.width
-            );
-            const s11 = mapFabricSourcePoint(
-              u1,
-              v1,
-              group,
-              output.tileSizeMm,
-              tileCanvas.width
-            );
-            const s01 = mapFabricSourcePoint(
-              u0,
-              v1,
-              group,
-              output.tileSizeMm,
-              tileCanvas.width
-            );
-
-            drawTexturedTriangle(
-              lCtx,
-              pattern,
-              d00,
-              d10,
-              d11,
-              s00,
-              s10,
-              s11,
-              expandPx
-            );
-            drawTexturedTriangle(
-              lCtx,
-              pattern,
-              d00,
-              d11,
-              d01,
-              s00,
-              s11,
-              s01,
-              expandPx
-            );
+            const u0 = i / uSegs, u1 = (i + 1) / uSegs;
+            const d00 = projectQuad(h, group.quad, u0, v0, width, height);
+            const d10 = projectQuad(h, group.quad, u1, v0, width, height);
+            const d11 = projectQuad(h, group.quad, u1, v1, width, height);
+            const d01 = projectQuad(h, group.quad, u0, v1, width, height);
+            const s00 = mapFabricPt(u0, v0, group, output.tileSizeMm, tileCanvas.width);
+            const s10 = mapFabricPt(u1, v0, group, output.tileSizeMm, tileCanvas.width);
+            const s11 = mapFabricPt(u1, v1, group, output.tileSizeMm, tileCanvas.width);
+            const s01 = mapFabricPt(u0, v1, group, output.tileSizeMm, tileCanvas.width);
+            drawTexturedTriangle(lCtx, pattern, d00, d10, d11, s00, s10, s11, expandPx);
+            drawTexturedTriangle(lCtx, pattern, d00, d11, d01, s00, s11, s01, expandPx);
           }
         }
       }
@@ -975,23 +419,13 @@ function drawPerspectiveObiageLayer(params: {
   } else if (patternType !== 'plain' && tileCanvas) {
     const pattern = lCtx.createPattern(tileCanvas, 'repeat');
     if (pattern) {
-      const tilePx = Math.max(
-        4,
-        width *
-          (output.tileSizeMm / OBIAGE_LOGICAL_WIDTH_MM) *
-          (group.scale / 100)
-      );
+      const tilePx = Math.max(4, width * (output.tileSizeMm / OBIAGE_LOGICAL_WIDTH_MM) * (group.scale / 100));
       const k = tilePx / tileCanvas.width;
-      const span = Math.ceil(Math.hypot(width, height));
-      const drawSpan = span / k + tileCanvas.width;
-
+      const drawSpan = Math.ceil(Math.hypot(width, height)) / k + tileCanvas.width;
       lCtx.save();
       lCtx.translate(width / 2, height / 2);
       lCtx.rotate(((group.flatRot + group.texRot) * Math.PI) / 180);
-      lCtx.translate(
-        (group.shiftX / 100) * width * 0.25,
-        (group.shiftY / 100) * height * 0.25
-      );
+      lCtx.translate((group.shiftX / 100) * width * 0.25, (group.shiftY / 100) * height * 0.25);
       lCtx.scale(k, k);
       lCtx.translate(-tileCanvas.width / 2, -tileCanvas.height / 2);
       lCtx.fillStyle = pattern;
@@ -1000,297 +434,118 @@ function drawPerspectiveObiageLayer(params: {
     }
   }
 
-  if (applyDesatInCanvas && isBack && backDesatPct > 0) {
-    applyBacksideDesaturation(lCtx, width, height, backDesatPct);
-  }
-
-  if (applyShadingInCanvas && shadingOpacity > 0) {
+  if (applyDesat && isBack && backDesatPct > 0) applyBacksideDesaturation(lCtx, width, height, backDesatPct);
+  if (applyShading && shadingOpacity > 0) {
     lCtx.save();
     lCtx.globalCompositeOperation = 'multiply';
     lCtx.globalAlpha = shadingOpacity;
     lCtx.drawImage(maskImg, 0, 0, width, height);
     lCtx.restore();
   }
-
   lCtx.globalCompositeOperation = 'destination-in';
   lCtx.drawImage(maskImg, 0, 0, width, height);
-
-  targetCtx.drawImage(layerCanvas, 0, 0);
+  targetCtx.drawImage(scratch, 0, 0);
 }
 
-function createSerialId(): string {
-  const num = Math.floor(1000 + Math.random() * 9000);
-  return 'IRO-OBG-' + String(num);
-}
-
-function getMasterColorName(hex: string): string | undefined {
-  const found = TRADITIONAL_COLORS.find(
-    (c) => c.hex.toLowerCase() === hex.toLowerCase()
-  );
-  return found ? found.name.split(' ')[0] : undefined;
-}
-
-function getColorReading(hex: string): string {
-  const found = TRADITIONAL_COLORS.find(
-    (c) => c.hex.toLowerCase() === hex.toLowerCase()
-  );
-  if (!found) return '';
-  const start = found.name.indexOf('(');
-  const end = found.name.indexOf(')');
-  if (start >= 0 && end > start) {
-    return found.name.slice(start + 1, end);
-  }
-  return '';
-}
-
-function formatColorSpec(hex: string): string {
+const createSerialId = (): string => 'IRO-OBG-' + String(Math.floor(1000 + Math.random() * 9000));
+const getMasterColorName = (hex: string): string | undefined => {
+  const f = TRADITIONAL_COLORS.find((c) => c.hex.toLowerCase() === hex.toLowerCase());
+  return f ? f.name.split(' ')[0] : undefined;
+};
+const getColorReading = (hex: string): string => {
+  const f = TRADITIONAL_COLORS.find((c) => c.hex.toLowerCase() === hex.toLowerCase());
+  if (!f) return '';
+  const s = f.name.indexOf('('), e = f.name.indexOf(')');
+  return s >= 0 && e > s ? f.name.slice(s + 1, e) : '';
+};
+const formatColorShort = (hex: string): string => getColorByHex(hex)?.name ?? getMasterColorName(hex) ?? hex.toUpperCase();
+const formatColorSpec = (hex: string): string => {
   const meta = getColorByHex(hex);
-  if (meta) {
-    return meta.name + ' (#' + String(meta.code) + ') ' + hex.toUpperCase();
-  }
-  const masterName = getMasterColorName(hex);
-  if (masterName) {
-    return masterName + ' ' + hex.toUpperCase();
-  }
-  return hex.toUpperCase();
-}
-
-function formatColorShort(hex: string): string {
-  return (
-    getColorByHex(hex)?.name ?? getMasterColorName(hex) ?? hex.toUpperCase()
-  );
-}
-
-function formatSignedDeg(deg: number): string {
-  const rounded = Math.round(deg * 10) / 10;
-  return (rounded > 0 ? '+' : '') + String(rounded) + '°';
-}
+  if (meta) return meta.name + ' (#' + meta.code + ') ' + hex.toUpperCase();
+  const m = getMasterColorName(hex);
+  return m ? m + ' ' + hex.toUpperCase() : hex.toUpperCase();
+};
+const randomInt = (min: number, max: number): number => Math.floor(min + Math.random() * (max - min + 1));
 
 function pickRandomDistinctHexes(count: number): string[] {
-  const pool = TRADITIONAL_COLORS.map((c) => c.hex);
-  if (pool.length === 0) return ['#f6f5ec', '#163b5c', '#b94047'];
-  const copy = [...pool];
+  const copy = TRADITIONAL_COLORS.map((c) => c.hex);
+  if (copy.length === 0) return ['#f6f5ec', '#163b5c', '#b94047'];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
-    const tmp = copy[i];
-    copy[i] = copy[j];
-    copy[j] = tmp;
+    const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
   }
-  const out: string[] = [];
-  for (let k = 0; k < count; k += 1) {
-    out.push(copy[k % copy.length]);
-  }
-  return out;
+  return Array.from({ length: count }, (_, k) => copy[k % copy.length]);
 }
 
-function randomInt(min: number, max: number): number {
-  return Math.floor(min + Math.random() * (max - min + 1));
-}
-
-function buildObiagePatternOutput(
-  state: ObiagePatternState
-): ObiagePatternOutput {
-  const {
-    patternType,
-    stripeDir,
-    dotLayout,
-    bgColor,
-    patternColor,
-    primaryMm,
-    secondaryMm,
-  } = state;
-
+function buildObiagePatternOutput(state: ObiagePatternState): ObiagePatternOutput {
+  const { patternType, stripeDir, dotLayout, bgColor, patternColor, primaryMm, secondaryMm } = state;
+  const period = primaryMm + secondaryMm;
   let svgString = '';
   let tileSizeMm = 20;
   let sizeDetail = '';
-  const period = primaryMm + secondaryMm;
 
   if (patternType === 'plain') {
-    svgString =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">' +
-      '<rect width="100" height="100" fill="' +
-      bgColor +
-      '"/></svg>';
+    svgString = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="' + bgColor + '"/></svg>';
     tileSizeMm = 100;
   } else if (patternType === 'stripe') {
-    svgString = generateStripeSvg({
-      direction: stripeDir,
-      lineWidth: primaryMm,
-      gap: secondaryMm,
-      bgColor,
-      stripeColor: patternColor,
-    });
+    svgString = generateStripeSvg({ direction: stripeDir, lineWidth: primaryMm, gap: secondaryMm, bgColor, stripeColor: patternColor });
     tileSizeMm = stripeDir === 'diagonal' ? period * 2 : period;
-    const dirLabel =
-      stripeDir === 'vertical'
-        ? '縦縞'
-        : stripeDir === 'horizontal'
-          ? '横縞'
-          : '斜め縞';
-    sizeDetail =
-      dirLabel +
-      ' / 線幅 ' +
-      String(primaryMm) +
-      'mm・間隔 ' +
-      String(secondaryMm) +
-      'mm';
+    sizeDetail = (stripeDir === 'vertical' ? '縦縞' : stripeDir === 'horizontal' ? '横縞' : '斜め縞') + ' / 線幅 ' + primaryMm + 'mm・間隔 ' + secondaryMm + 'mm';
   } else if (patternType === 'dot') {
-    svgString = generateDotSvg({
-      layout: dotLayout,
-      radius: primaryMm,
-      gap: secondaryMm,
-      bgColor,
-      dotColor: patternColor,
-    });
+    svgString = generateDotSvg({ layout: dotLayout, radius: primaryMm, gap: secondaryMm, bgColor, dotColor: patternColor });
     tileSizeMm = primaryMm * 2 + secondaryMm;
-    const layoutLabel = dotLayout === 'staggered' ? '千鳥' : '正方格子';
-    sizeDetail =
-      layoutLabel +
-      ' / 直径 ' +
-      String(primaryMm * 2) +
-      'mm・間隔 ' +
-      String(secondaryMm) +
-      'mm';
+    sizeDetail = (dotLayout === 'staggered' ? '千鳥' : '正方格子') + ' / 直径 ' + (primaryMm * 2) + 'mm・間隔 ' + secondaryMm + 'mm';
   } else if (patternType === 'grid') {
-    svgString = generateGridSvg({
-      lineWidth: primaryMm,
-      gap: secondaryMm,
-      bgColor,
-      gridColor: patternColor,
-    });
+    svgString = generateGridSvg({ lineWidth: primaryMm, gap: secondaryMm, bgColor, gridColor: patternColor });
     tileSizeMm = period;
-    sizeDetail =
-      '線幅 ' + String(primaryMm) + 'mm・間隔 ' + String(secondaryMm) + 'mm';
+    sizeDetail = '線幅 ' + primaryMm + 'mm・間隔 ' + secondaryMm + 'mm';
   } else if (patternType === 'gingham') {
-    svgString = generateGinghamSvg({
-      lineWidth: primaryMm,
-      gap: secondaryMm,
-      bgColor,
-      checkColor: patternColor,
-    });
+    svgString = generateGinghamSvg({ lineWidth: primaryMm, gap: secondaryMm, bgColor, checkColor: patternColor });
     tileSizeMm = period;
-    sizeDetail =
-      '線幅 ' + String(primaryMm) + 'mm・間隔 ' + String(secondaryMm) + 'mm';
+    sizeDetail = '線幅 ' + primaryMm + 'mm・間隔 ' + secondaryMm + 'mm';
   } else {
-    svgString = generateCheckerSvg({
-      blockSize: primaryMm,
-      bgColor,
-      checkColor: patternColor,
-    });
+    svgString = generateCheckerSvg({ blockSize: primaryMm, bgColor, checkColor: patternColor });
     tileSizeMm = primaryMm * 2;
-    sizeDetail = '1マス ' + String(primaryMm) + 'mm角';
+    sizeDetail = '1マス ' + primaryMm + 'mm角';
   }
 
-  const svgDataUrl = 'data:image/svg+xml;utf8,' + encodeURIComponent(svgString);
+  const svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString);
   const patternLabel = PATTERN_LABELS[patternType];
   const specSummary =
     patternType === 'plain'
       ? '柄種: 無地 / 色: ' + formatColorSpec(bgColor)
-      : '柄種: ' +
-        patternLabel +
-        '（' +
-        sizeDetail +
-        ' / 1リピート ' +
-        String(tileSizeMm) +
-        'mm角）\n地色: ' +
-        formatColorSpec(bgColor) +
-        '\n柄色: ' +
-        formatColorSpec(patternColor);
-
-  return {
-    svgDataUrl,
-    tileSizeMm,
-    bgColor,
-    patternLabel,
-    specSummary,
-  };
+      : '柄種: ' + patternLabel + '（' + sizeDetail + ' / 1リピート ' + tileSizeMm + 'mm角）\n地色: ' + formatColorSpec(bgColor) + '\n柄色: ' + formatColorSpec(patternColor);
+  return { svgDataUrl, tileSizeMm, bgColor, patternLabel, specSummary };
 }
 
-function buildMiniStripStyle(
-  patternType: ObiagePatternType,
-  output: ObiagePatternOutput,
-  scaleFactor = 0.85
-): CSSProperties {
-  if (patternType === 'plain') {
-    return { backgroundColor: output.bgColor };
-  }
-  const tilePx = Math.max(
-    8,
-    Math.min(30, Math.round(output.tileSizeMm * scaleFactor))
-  );
-  return {
-    backgroundColor: output.bgColor,
-    backgroundImage: 'url("' + output.svgDataUrl + '")',
-    backgroundRepeat: 'repeat',
-    backgroundPosition: 'center center',
-    backgroundSize: String(tilePx) + 'px ' + String(tilePx) + 'px',
-  };
+function buildMiniStripStyle(patternType: ObiagePatternType, output: ObiagePatternOutput, scale = 0.8): CSSProperties {
+  if (patternType === 'plain') return { backgroundColor: output.bgColor };
+  const px = Math.max(8, Math.min(30, Math.round(output.tileSizeMm * scale)));
+  return { backgroundColor: output.bgColor, backgroundImage: 'url("' + output.svgDataUrl + '")', backgroundRepeat: 'repeat', backgroundPosition: 'center', backgroundSize: px + 'px ' + px + 'px' };
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (src.slice(0, 5) !== 'data:') img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () =>
-      reject(new Error('画像の読み込みに失敗しました: ' + src));
+    img.onerror = () => reject(new Error('画像の読み込みに失敗しました: ' + src));
     img.src = src;
   });
 }
 
-async function createPatternTileCanvas(
-  output: ObiagePatternOutput,
-  tileCanvasSize: number
-): Promise<HTMLCanvasElement> {
-  const tileImg = await loadImage(output.svgDataUrl);
-  const tileCanvas = document.createElement('canvas');
-  tileCanvas.width = tileCanvasSize;
-  tileCanvas.height = tileCanvasSize;
-  const tCtx = tileCanvas.getContext('2d');
-  if (tCtx) {
-    tCtx.fillStyle = output.bgColor;
-    tCtx.fillRect(0, 0, tileCanvasSize, tileCanvasSize);
-    tCtx.drawImage(tileImg, 0, 0, tileCanvasSize, tileCanvasSize);
+async function createPatternTileCanvas(output: ObiagePatternOutput, size: number): Promise<HTMLCanvasElement> {
+  const img = await loadImage(output.svgDataUrl);
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = output.bgColor;
+    ctx.fillRect(0, 0, size, size);
+    ctx.drawImage(img, 0, 0, size, size);
   }
-  return tileCanvas;
-}
-
-function applyBacksideDesaturation(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  desatPct: number
-) {
-  if (desatPct <= 0) return;
-  const ratio = Math.max(0, Math.min(1, desatPct / 100));
-  const sat = 1 - ratio;
-  const veil = ratio * 0.14;
-
-  try {
-    const imgData = ctx.getImageData(0, 0, width, height);
-    const data = imgData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-      let nr = luma + (r - luma) * sat;
-      let ng = luma + (g - luma) * sat;
-      let nb = luma + (b - luma) * sat;
-      nr = nr + (248 - nr) * veil;
-      ng = ng + (248 - ng) * veil;
-      nb = nb + (248 - nb) * veil;
-      data[i] = Math.round(nr);
-      data[i + 1] = Math.round(ng);
-      data[i + 2] = Math.round(nb);
-    }
-    ctx.putImageData(imgData, 0, 0);
-  } catch {
-    ctx.save();
-    ctx.fillStyle = 'rgba(245, 245, 245, ' + (ratio * 0.38).toFixed(2) + ')';
-    ctx.fillRect(0, 0, width, height);
-    ctx.restore();
-  }
+  return c;
 }
 
 async function renderObiageCompositePngDataUrl(params: {
@@ -1302,184 +557,54 @@ async function renderObiageCompositePngDataUrl(params: {
 }): Promise<string> {
   const { layers, groups, shadingOpacity, backDesatPct, perspEnabled } = params;
   const ordered = [...layers].sort((a, b) => a.z - b.z);
-  const loadedImgs = await Promise.all(
-    ordered.map((layer) => loadImage(layer.src))
-  );
-
+  const loadedImgs = await Promise.all(ordered.map((l) => loadImage(l.src)));
   const natW = loadedImgs[0]?.naturalWidth || 1000;
   const natH = loadedImgs[0]?.naturalHeight || 1000;
-  const scaleExport = natW > 1600 ? 1600 / natW : 1;
-  const width = Math.max(1, Math.round(natW * scaleExport));
-  const height = Math.max(1, Math.round(natH * scaleExport));
+  const k = natW > 1600 ? 1600 / natW : 1;
+  const width = Math.max(1, Math.round(natW * k));
+  const height = Math.max(1, Math.round(natH * k));
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    throw new Error('合成用キャンバスの初期化に失敗しました。');
-  }
-  ctx.clearRect(0, 0, width, height);
-
+  if (!ctx) throw new Error('合成用キャンバスの初期化に失敗しました。');
+  const scratch = document.createElement('canvas');
   const tileCache = new Map<string, HTMLCanvasElement>();
 
   for (let i = 0; i < ordered.length; i += 1) {
     const layer = ordered[i];
-    const maskImg = loadedImgs[i];
     const group = groups.find((g) => g.id === layer.groupId) ?? groups[0];
-
     let tileCanvas: HTMLCanvasElement | null = null;
     if (layer.patternType !== 'plain') {
-      const cacheKey = layer.output.svgDataUrl + '|' + layer.output.bgColor;
-      tileCanvas = tileCache.get(cacheKey) ?? null;
+      const key = layer.output.svgDataUrl + '|' + layer.output.bgColor;
+      tileCanvas = tileCache.get(key) ?? null;
       if (!tileCanvas) {
-        tileCanvas = await createPatternTileCanvas(
-          layer.output,
-          TILE_CANVAS_SIZE
-        );
-        tileCache.set(cacheKey, tileCanvas);
+        tileCanvas = await createPatternTileCanvas(layer.output, TILE_CANVAS_SIZE);
+        tileCache.set(key, tileCanvas);
       }
     }
-
-    drawPerspectiveObiageLayer({
-      targetCtx: ctx,
-      width,
-      height,
-      maskImg,
-      tileCanvas,
-      patternType: layer.patternType,
-      output: layer.output,
-      group,
-      fillMissingBg: true,
-      perspEnabled,
-      isBack: layer.isBack,
-      backDesatPct,
-      applyDesatInCanvas: true,
-      shadingOpacity,
-      applyShadingInCanvas: true,
+    drawPerspectiveLayer({
+      targetCtx: ctx, scratch, width, height, maskImg: loadedImgs[i], tileCanvas,
+      patternType: layer.patternType, output: layer.output, group,
+      fillMissingBg: true, perspEnabled, isBack: layer.isBack, backDesatPct,
+      applyDesat: true, shadingOpacity, applyShading: true,
     });
   }
-
   return canvas.toDataURL('image/png');
 }
 
 function PatternGlyph({ type }: { type: ObiagePatternType }) {
-  if (type === 'plain') {
-    return (
-      <svg
-        viewBox="0 0 16 16"
-        width="13"
-        height="13"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        aria-hidden="true"
-      >
-        <rect x="2" y="2" width="12" height="12" />
-      </svg>
-    );
-  }
-  if (type === 'stripe') {
-    return (
-      <svg
-        viewBox="0 0 16 16"
-        width="13"
-        height="13"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <rect x="2" y="2" width="2" height="12" />
-        <rect x="7" y="2" width="2" height="12" />
-        <rect x="12" y="2" width="2" height="12" />
-      </svg>
-    );
-  }
-  if (type === 'dot') {
-    return (
-      <svg
-        viewBox="0 0 16 16"
-        width="13"
-        height="13"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <circle cx="4" cy="4" r="1.5" />
-        <circle cx="12" cy="4" r="1.5" />
-        <circle cx="8" cy="8" r="1.5" />
-        <circle cx="4" cy="12" r="1.5" />
-        <circle cx="12" cy="12" r="1.5" />
-      </svg>
-    );
-  }
-  if (type === 'grid') {
-    return (
-      <svg
-        viewBox="0 0 16 16"
-        width="13"
-        height="13"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        aria-hidden="true"
-      >
-        <rect x="2" y="2" width="12" height="12" />
-        <line x1="6" y1="2" x2="6" y2="14" />
-        <line x1="10" y1="2" x2="10" y2="14" />
-        <line x1="2" y1="6" x2="14" y2="6" />
-        <line x1="2" y1="10" x2="14" y2="10" />
-      </svg>
-    );
-  }
-  if (type === 'gingham') {
-    return (
-      <svg
-        viewBox="0 0 16 16"
-        width="13"
-        height="13"
-        fill="currentColor"
-        aria-hidden="true"
-      >
-        <rect
-          x="2"
-          y="2"
-          width="12"
-          height="12"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="0.8"
-        />
-        <rect x="2" y="2" width="4" height="12" fillOpacity="0.35" />
-        <rect x="10" y="2" width="4" height="12" fillOpacity="0.35" />
-        <rect x="2" y="2" width="12" height="4" fillOpacity="0.35" />
-        <rect x="2" y="10" width="12" height="4" fillOpacity="0.35" />
-      </svg>
-    );
-  }
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      width="13"
-      height="13"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <rect x="2" y="2" width="4" height="4" />
-      <rect x="10" y="2" width="4" height="4" />
-      <rect x="6" y="6" width="4" height="4" />
-      <rect x="2" y="10" width="4" height="4" />
-      <rect x="10" y="10" width="4" height="4" />
-    </svg>
-  );
+  if (type === 'plain') return <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true"><rect x="2" y="2" width="12" height="12" /></svg>;
+  if (type === 'stripe') return <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="2" height="12" /><rect x="7" y="2" width="2" height="12" /><rect x="12" y="2" width="2" height="12" /></svg>;
+  if (type === 'dot') return <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.5" /><circle cx="12" cy="4" r="1.5" /><circle cx="8" cy="8" r="1.5" /><circle cx="4" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /></svg>;
+  if (type === 'grid') return <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.1" aria-hidden="true"><rect x="2" y="2" width="12" height="12" /><line x1="6" y1="2" x2="6" y2="14" /><line x1="10" y1="2" x2="10" y2="14" /><line x1="2" y1="6" x2="14" y2="6" /><line x1="2" y1="10" x2="14" y2="10" /></svg>;
+  if (type === 'gingham') return <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="0.8" /><rect x="2" y="2" width="4" height="12" fillOpacity="0.35" /><rect x="10" y="2" width="4" height="12" fillOpacity="0.35" /><rect x="2" y="2" width="12" height="4" fillOpacity="0.35" /><rect x="2" y="10" width="12" height="4" fillOpacity="0.35" /></svg>;
+  return <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="4" height="4" /><rect x="10" y="2" width="4" height="4" /><rect x="6" y="6" width="4" height="4" /><rect x="2" y="10" width="4" height="4" /><rect x="10" y="10" width="4" height="4" /></svg>;
 }
 
 function ObiageWarpedCanvas({
-  maskImg,
-  tileCanvas,
-  layer,
-  group,
-  fillMissingBg,
-  perspEnabled,
-  maxRenderSize,
+  maskImg, tileCanvas, layer, group, fillMissingBg, perspEnabled, maxRenderSize,
 }: {
   maskImg: HTMLImageElement;
   tileCanvas: HTMLCanvasElement | null;
@@ -1490,313 +615,119 @@ function ObiageWarpedCanvas({
   maxRenderSize: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const scratchRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (!scratchRef.current) scratchRef.current = document.createElement('canvas');
     const natW = maskImg.naturalWidth || 1000;
     const natH = maskImg.naturalHeight || 1000;
     const targetW = Math.min(natW, maxRenderSize);
     const targetH = Math.max(1, Math.round(targetW * (natH / natW)));
-
     if (canvas.width !== targetW) canvas.width = targetW;
     if (canvas.height !== targetH) canvas.height = targetH;
-
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     const frameId = window.requestAnimationFrame(() => {
       ctx.clearRect(0, 0, targetW, targetH);
-      drawPerspectiveObiageLayer({
-        targetCtx: ctx,
-        width: targetW,
-        height: targetH,
-        maskImg,
-        tileCanvas,
-        patternType: layer.patternType,
-        output: layer.output,
-        group,
-        fillMissingBg,
-        perspEnabled,
-        isBack: false,
-        backDesatPct: 0,
-        applyDesatInCanvas: false,
-        shadingOpacity: 0,
-        applyShadingInCanvas: false,
+      drawPerspectiveLayer({
+        targetCtx: ctx, scratch: scratchRef.current as HTMLCanvasElement,
+        width: targetW, height: targetH, maskImg, tileCanvas,
+        patternType: layer.patternType, output: layer.output, group,
+        fillMissingBg, perspEnabled, isBack: false, backDesatPct: 0,
+        applyDesat: false, shadingOpacity: 0, applyShading: false,
       });
     });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [maskImg, tileCanvas, layer.patternType, layer.output, group, fillMissingBg, perspEnabled, maxRenderSize]);
 
-    return () => {
-      window.cancelAnimationFrame(frameId);
-    };
-  }, [
-    maskImg,
-    tileCanvas,
-    layer.patternType,
-    layer.output,
-    group,
-    fillMissingBg,
-    perspEnabled,
-    maxRenderSize,
-  ]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-    />
-  );
+  return <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" />;
 }
 
 function ObiageQuadOverlay({
-  groups,
-  activeGroupId,
-  onSelectGroup,
-  onUpdateCorner,
+  groups, activeGroupId, onSelectGroup, onUpdateCorner,
 }: {
   groups: ObiageLayerGroupSpec[];
   activeGroupId: ObiageLayerGroupId;
   onSelectGroup: (id: ObiageLayerGroupId) => void;
-  onUpdateCorner: (
-    groupId: ObiageLayerGroupId,
-    key: QuadCornerKey,
-    nextPt: [number, number]
-  ) => void;
+  onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, nextPt: [number, number]) => void;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const dragRef = useRef<{
-    groupId: ObiageLayerGroupId;
-    key: QuadCornerKey;
-  } | null>(null);
+  const dragRef = useRef<{ groupId: ObiageLayerGroupId; key: QuadCornerKey } | null>(null);
   const [draggingKey, setDraggingKey] = useState<QuadCornerKey | null>(null);
 
-  const clientToPercent = (
-    clientX: number,
-    clientY: number
-  ): [number, number] | null => {
-    const svg = svgRef.current;
-    if (!svg) return null;
-    const rect = svg.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    const x = ((clientX - rect.left) / rect.width) * 100;
-    const y = ((clientY - rect.top) / rect.height) * 100;
-    return [Math.max(-25, Math.min(125, x)), Math.max(-25, Math.min(125, y))];
-  };
-
-  const handleCornerPointerDown = (
-    e: ReactPointerEvent<SVGCircleElement>,
-    groupId: ObiageLayerGroupId,
-    key: QuadCornerKey
-  ) => {
+  const handleDown = (e: ReactPointerEvent<SVGCircleElement>, groupId: ObiageLayerGroupId, key: QuadCornerKey) => {
     e.preventDefault();
     e.stopPropagation();
     onSelectGroup(groupId);
     dragRef.current = { groupId, key };
     setDraggingKey(key);
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // 合成イベント等で非対応の場合はスキップ
-    }
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
   };
-
-  const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+  const handleMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
-    const pt = clientToPercent(e.clientX, e.clientY);
-    if (!pt) return;
-    onUpdateCorner(drag.groupId, drag.key, pt);
+    const svg = svgRef.current;
+    if (!drag || !svg) return;
+    const r = svg.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
+    onUpdateCorner(drag.groupId, drag.key, [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100]);
   };
-
-  const endDrag = () => {
-    dragRef.current = null;
-    setDraggingKey(null);
-  };
+  const endDrag = () => { dragRef.current = null; setDraggingKey(null); };
 
   const activeGroup = groups.find((g) => g.id === activeGroupId) ?? groups[0];
-  const activeH = computeUnitSquareToQuadHomography(
-    activeGroup.quad,
-    100,
-    100
-  );
-
-  const gridLines: Array<{
-    key: string;
-    x1: number;
-    y1: number;
-    x2: number;
-    y2: number;
-  }> = [];
-  const uLines = 4;
-  const vLines = 6;
-  for (let i = 1; i < uLines; i += 1) {
-    const u = i / uLines;
-    const a = projectUnitToQuad(activeH, activeGroup.quad, u, 0, 100, 100);
-    const b = projectUnitToQuad(activeH, activeGroup.quad, u, 1, 100, 100);
-    gridLines.push({ key: 'u-' + String(i), x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+  const activeH = computeHomography(activeGroup.quad, 100, 100);
+  const gridLines: Array<{ key: string; x1: number; y1: number; x2: number; y2: number }> = [];
+  for (let i = 1; i < 4; i += 1) {
+    const a = projectQuad(activeH, activeGroup.quad, i / 4, 0, 100, 100);
+    const b = projectQuad(activeH, activeGroup.quad, i / 4, 1, 100, 100);
+    gridLines.push({ key: 'u' + i, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
   }
-  for (let j = 1; j < vLines; j += 1) {
-    const v = j / vLines;
-    const a = projectUnitToQuad(activeH, activeGroup.quad, 0, v, 100, 100);
-    const b = projectUnitToQuad(activeH, activeGroup.quad, 1, v, 100, 100);
-    gridLines.push({ key: 'v-' + String(j), x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+  for (let j = 1; j < 6; j += 1) {
+    const a = projectQuad(activeH, activeGroup.quad, 0, j / 6, 100, 100);
+    const b = projectQuad(activeH, activeGroup.quad, 1, j / 6, 100, 100);
+    gridLines.push({ key: 'v' + j, x1: a.x, y1: a.y, x2: b.x, y2: b.y });
   }
-
-  const quadToPoints = (q: ObiageQuadCorners): string =>
-    q.tl[0].toFixed(2) +
-    ',' +
-    q.tl[1].toFixed(2) +
-    ' ' +
-    q.tr[0].toFixed(2) +
-    ',' +
-    q.tr[1].toFixed(2) +
-    ' ' +
-    q.br[0].toFixed(2) +
-    ',' +
-    q.br[1].toFixed(2) +
-    ' ' +
-    q.bl[0].toFixed(2) +
-    ',' +
-    q.bl[1].toFixed(2);
+  const poly = (q: ObiageQuadCorners) => q.tl.join(',') + ' ' + q.tr.join(',') + ' ' + q.br.join(',') + ' ' + q.bl.join(',');
 
   return (
-    <svg
-      ref={svgRef}
-      viewBox="0 0 100 100"
-      preserveAspectRatio="xMidYMid meet"
-      onPointerMove={handlePointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
-      className="absolute inset-0 z-50 h-full w-full touch-none select-none overflow-visible"
-    >
-      {/* 非選択グループの枠 */}
-      {groups.map((group) => {
-        if (group.id === activeGroup.id) return null;
-        const h = computeUnitSquareToQuadHomography(group.quad, 100, 100);
-        const center = projectUnitToQuad(h, group.quad, 0.5, 0.5, 100, 100);
+    <svg ref={svgRef} viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" onPointerMove={handleMove} onPointerUp={endDrag} onPointerCancel={endDrag} className="absolute inset-0 z-50 h-full w-full touch-none select-none overflow-visible">
+      {groups.map((g) => {
+        if (g.id === activeGroup.id) return null;
+        const c = projectQuad(computeHomography(g.quad, 100, 100), g.quad, 0.5, 0.5, 100, 100);
         return (
-          <g
-            key={group.id}
-            onClick={() => onSelectGroup(group.id)}
-            className="cursor-pointer"
-          >
-            <polygon
-              points={quadToPoints(group.quad)}
-              fill="rgba(115, 115, 115, 0.04)"
-              stroke="#a3a3a3"
-              strokeWidth="0.25"
-              strokeDasharray="0.9 0.7"
-            />
-            <circle
-              cx={center.x}
-              cy={center.y}
-              r="2.1"
-              fill="#ffffff"
-              stroke="#525252"
-              strokeWidth="0.3"
-            />
-            <text
-              x={center.x}
-              y={center.y + 0.7}
-              textAnchor="middle"
-              fontSize="1.95"
-              fontFamily="monospace"
-              fill="#262626"
-            >
-              {GROUP_BADGE_NUMBERS[group.id]}
-            </text>
+          <g key={g.id} onClick={() => onSelectGroup(g.id)} className="cursor-pointer">
+            <polygon points={poly(g.quad)} fill="rgba(115,115,115,0.04)" stroke="#a3a3a3" strokeWidth="0.25" strokeDasharray="0.9 0.7" />
+            <circle cx={c.x} cy={c.y} r="2.1" fill="#fff" stroke="#525252" strokeWidth="0.3" />
+            <text x={c.x} y={c.y + 0.7} textAnchor="middle" fontSize="1.95" fontFamily="monospace" fill="#262626">{GROUP_BADGE_NUMBERS[g.id]}</text>
           </g>
         );
       })}
-
-      {/* 選択中グループの4点台形＆パースグリッド */}
-      <g>
-        <polygon
-          points={quadToPoints(activeGroup.quad)}
-          fill="rgba(10, 10, 10, 0.04)"
-          stroke="#0a0a0a"
-          strokeWidth="0.35"
-        />
-        {gridLines.map((line) => (
-          <line
-            key={line.key}
-            x1={line.x1}
-            y1={line.y1}
-            x2={line.x2}
-            y2={line.y2}
-            stroke="#0a0a0a"
-            strokeOpacity="0.38"
-            strokeWidth="0.2"
-            strokeDasharray="0.8 0.6"
-          />
-        ))}
-
-        {CORNER_META.map((item) => {
-          const pt = getQuadCorner(activeGroup.quad, item.key);
-          const isDragging = draggingKey === item.key;
-          const half = isDragging ? 1.45 : 1.15;
-          const labelY =
-            item.key === 'tl' || item.key === 'tr' ? pt[1] - 2.3 : pt[1] + 3.8;
-
-          return (
-            <g key={item.key}>
-              <rect
-                x={pt[0] - half}
-                y={pt[1] - half}
-                width={half * 2}
-                height={half * 2}
-                fill={isDragging ? '#0a0a0a' : '#ffffff'}
-                stroke="#0a0a0a"
-                strokeWidth="0.4"
-              />
-              <text
-                x={pt[0]}
-                y={labelY}
-                textAnchor="middle"
-                fontSize="2.1"
-                fontFamily="monospace"
-                fill="#0a0a0a"
-                stroke="#ffffff"
-                strokeWidth="0.45"
-                paintOrder="stroke fill"
-              >
-                {item.short}
-              </text>
-              <circle
-                cx={pt[0]}
-                cy={pt[1]}
-                r="3.6"
-                fill="transparent"
-                onPointerDown={(e) =>
-                  handleCornerPointerDown(e, activeGroup.id, item.key)
-                }
-                className="cursor-grab active:cursor-grabbing"
-              />
-            </g>
-          );
-        })}
-      </g>
+      <polygon points={poly(activeGroup.quad)} fill="rgba(10,10,10,0.04)" stroke="#0a0a0a" strokeWidth="0.35" />
+      {gridLines.map((l) => (
+        <line key={l.key} x1={l.x1} y1={l.y1} x2={l.x2} y2={l.y2} stroke="#0a0a0a" strokeOpacity="0.38" strokeWidth="0.2" strokeDasharray="0.8 0.6" />
+      ))}
+      {CORNER_META.map((item) => {
+        const pt = getQuadCorner(activeGroup.quad, item.key);
+        const drag = draggingKey === item.key;
+        const half = drag ? 1.45 : 1.15;
+        return (
+          <g key={item.key}>
+            <rect x={pt[0] - half} y={pt[1] - half} width={half * 2} height={half * 2} fill={drag ? '#0a0a0a' : '#fff'} stroke="#0a0a0a" strokeWidth="0.4" />
+            <text x={pt[0]} y={item.key === 'tl' || item.key === 'tr' ? pt[1] - 2.3 : pt[1] + 3.8} textAnchor="middle" fontSize="2.1" fontFamily="monospace" fill="#0a0a0a" stroke="#fff" strokeWidth="0.45" paintOrder="stroke fill">{item.short}</text>
+            <circle cx={pt[0]} cy={pt[1]} r="3.8" fill="transparent" onPointerDown={(e) => handleDown(e, activeGroup.id, item.key)} className="cursor-grab active:cursor-grabbing" />
+          </g>
+        );
+      })}
     </svg>
   );
 }
 
 function ObiagePreviewStage({
-  layers,
-  groups,
-  maskImages,
-  tileCanvases,
-  shadingOpacity,
-  backDesatPct,
-  perspEnabled,
-  isolateGroupId,
-  showMeshOverlay,
-  activeGroupId,
-  onSelectGroup,
-  onUpdateCorner,
-  maxWidthClass,
-  maxRenderSize,
-  onImageError,
+  layers, groups, maskImages, tileCanvases, shadingOpacity, backDesatPct, perspEnabled,
+  isolateGroupId, showMeshOverlay, activeGroupId, onSelectGroup, onUpdateCorner,
+  maxWidthClass, maxRenderSize, onImageError,
 }: {
   layers: ObiageRenderLayer[];
   groups: ObiageLayerGroupSpec[];
@@ -1809,187 +740,64 @@ function ObiagePreviewStage({
   showMeshOverlay: boolean;
   activeGroupId: ObiageLayerGroupId;
   onSelectGroup: (id: ObiageLayerGroupId) => void;
-  onUpdateCorner: (
-    groupId: ObiageLayerGroupId,
-    key: QuadCornerKey,
-    nextPt: [number, number]
-  ) => void;
+  onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, nextPt: [number, number]) => void;
   maxWidthClass: string;
   maxRenderSize: number;
   onImageError: (src: string) => void;
 }) {
-  const ordered = useMemo(
-    () => [...layers].sort((a, b) => a.z - b.z),
-    [layers]
-  );
-
+  const ordered = useMemo(() => [...layers].sort((a, b) => a.z - b.z), [layers]);
   const satFactor = Math.max(0, 1 - backDesatPct / 100);
   const backVeilOpacity = (backDesatPct / 100) * 0.14;
 
   return (
-    <div
-      className={
-        'relative aspect-square w-full mx-auto bg-white ' +
-        (showMeshOverlay ? 'overflow-visible ' : 'overflow-hidden ') +
-        maxWidthClass
-      }
-    >
+    <div className={'relative aspect-square w-full mx-auto bg-white ' + (showMeshOverlay ? 'overflow-visible ' : 'overflow-hidden ') + maxWidthClass}>
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {ordered.map((layer) => {
-          const group =
-            groups.find((g) => g.id === layer.groupId) ?? groups[0];
+          const group = groups.find((g) => g.id === layer.groupId) ?? groups[0];
           const maskImg = maskImages[layer.src];
-          const tileKey = layer.output.svgDataUrl + '|' + layer.output.bgColor;
-          const tileCanvas = tileCanvases[tileKey] ?? null;
-          const canDrawCanvas =
-            Boolean(maskImg) &&
-            (layer.patternType === 'plain' || Boolean(tileCanvas));
-
-          const layerOpacity =
-            isolateGroupId && isolateGroupId !== layer.groupId ? 0.15 : 1;
-
-          const backFilterStyle: CSSProperties | undefined =
-            layer.isBack && backDesatPct > 0
-              ? {
-                  filter:
-                    'saturate(' +
-                    satFactor.toFixed(2) +
-                    ') brightness(' +
-                    (1 + backVeilOpacity * 0.35).toFixed(2) +
-                    ')',
-                }
-              : undefined;
-
+          const tileCanvas = tileCanvases[layer.output.svgDataUrl + '|' + layer.output.bgColor] ?? null;
+          const canDrawCanvas = Boolean(maskImg) && (layer.patternType === 'plain' || Boolean(tileCanvas));
           const maskUrl = 'url("' + layer.src + '")';
           const maskStyle: CSSProperties = {
-            WebkitMaskImage: maskUrl,
-            maskImage: maskUrl,
-            WebkitMaskRepeat: 'no-repeat',
-            maskRepeat: 'no-repeat',
-            WebkitMaskPosition: 'center',
-            maskPosition: 'center',
-            WebkitMaskSize: 'contain',
-            maskSize: 'contain',
+            WebkitMaskImage: maskUrl, maskImage: maskUrl, WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat',
+            WebkitMaskPosition: 'center', maskPosition: 'center', WebkitMaskSize: 'contain', maskSize: 'contain',
           };
-
-          const tilePct =
-            ((layer.output.tileSizeMm * (group.scale / 100)) /
-              (OBIAGE_LOGICAL_WIDTH_MM * 2.5)) *
-            100;
-
-          const cssFallbackFill: CSSProperties =
-            layer.patternType === 'plain'
-              ? { backgroundColor: layer.output.bgColor }
-              : {
-                  position: 'absolute',
-                  top: '-75%',
-                  left: '-75%',
-                  width: '250%',
-                  height: '250%',
-                  backgroundColor: layer.output.bgColor,
-                  backgroundImage: 'url("' + layer.output.svgDataUrl + '")',
-                  backgroundRepeat: 'repeat',
-                  backgroundPosition: 'center center',
-                  backgroundSize: tilePct.toFixed(4) + '% auto',
-                  transform:
-                    'rotate(' +
-                    String(group.flatRot + group.texRot) +
-                    'deg) translate(' +
-                    String(group.shiftX * 0.4) +
-                    '%, ' +
-                    String(group.shiftY * 0.4) +
-                    '%)',
-                  transformOrigin: 'center center',
-                };
+          const backFilterStyle: CSSProperties | undefined =
+            layer.isBack && backDesatPct > 0
+              ? { filter: 'saturate(' + satFactor.toFixed(2) + ') brightness(' + (1 + backVeilOpacity * 0.35).toFixed(2) + ')' }
+              : undefined;
+          const tilePct = ((layer.output.tileSizeMm * (group.scale / 100)) / (OBIAGE_LOGICAL_WIDTH_MM * 2.5)) * 100;
 
           return (
-            <div
-              key={layer.id}
-              className="pointer-events-none absolute inset-0 h-full w-full transition-opacity"
-              style={{ zIndex: layer.z, opacity: layerOpacity }}
-            >
-              {showMeshOverlay && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
-                  style={{ ...maskStyle, backgroundColor: '#737373' }}
-                />
-              )}
-
+            <div key={layer.id} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity" style={{ zIndex: layer.z, opacity: isolateGroupId && isolateGroupId !== layer.groupId ? 0.15 : 1 }}>
+              {showMeshOverlay && <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-25" style={{ ...maskStyle, backgroundColor: '#737373' }} />}
               {canDrawCanvas && maskImg ? (
-                <div
-                  className="pointer-events-none absolute inset-0 h-full w-full"
-                  style={backFilterStyle}
-                >
-                  <ObiageWarpedCanvas
-                    maskImg={maskImg}
-                    tileCanvas={tileCanvas}
-                    layer={layer}
-                    group={group}
-                    fillMissingBg={!showMeshOverlay}
-                    perspEnabled={perspEnabled}
-                    maxRenderSize={maxRenderSize}
-                  />
-                  {layer.isBack && backVeilOpacity > 0 && (
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 h-full w-full"
-                      style={{
-                        ...maskStyle,
-                        backgroundColor: '#f8f8f8',
-                        opacity: backVeilOpacity,
-                      }}
-                    />
-                  )}
+                <div className="pointer-events-none absolute inset-0 h-full w-full" style={backFilterStyle}>
+                  <ObiageWarpedCanvas maskImg={maskImg} tileCanvas={tileCanvas} layer={layer} group={group} fillMissingBg={!showMeshOverlay} perspEnabled={perspEnabled} maxRenderSize={maxRenderSize} />
+                  {layer.isBack && backVeilOpacity > 0 && <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" style={{ ...maskStyle, backgroundColor: '#f8f8f8', opacity: backVeilOpacity }} />}
                 </div>
               ) : (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden"
-                  style={{ ...maskStyle, ...backFilterStyle }}
-                >
-                  {layer.patternType === 'plain' ? (
-                    <div className="h-full w-full" style={cssFallbackFill} />
-                  ) : (
-                    <div style={cssFallbackFill} />
-                  )}
+                <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden" style={{ ...maskStyle, ...backFilterStyle }}>
+                  <div style={layer.patternType === 'plain' ? { width: '100%', height: '100%', backgroundColor: layer.output.bgColor } : {
+                    position: 'absolute', top: '-75%', left: '-75%', width: '250%', height: '250%',
+                    backgroundColor: layer.output.bgColor, backgroundImage: 'url("' + layer.output.svgDataUrl + '")',
+                    backgroundRepeat: 'repeat', backgroundPosition: 'center', backgroundSize: tilePct.toFixed(4) + '% auto',
+                    transform: 'rotate(' + (group.flatRot + group.texRot) + 'deg) translate(' + (group.shiftX * 0.4) + '%, ' + (group.shiftY * 0.4) + '%)',
+                  }} />
                 </div>
               )}
-
-              <img
-                src={layer.src}
-                alt=""
-                aria-hidden="true"
-                onError={() => onImageError(layer.src)}
-                className="pointer-events-none absolute inset-0 h-full w-full object-contain"
-                style={{
-                  mixBlendMode: 'multiply',
-                  opacity: shadingOpacity,
-                }}
-              />
+              <img src={layer.src} alt="" aria-hidden="true" onError={() => onImageError(layer.src)} className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={{ mixBlendMode: 'multiply', opacity: shadingOpacity }} />
             </div>
           );
         })}
       </div>
-
-      {showMeshOverlay && (
-        <ObiageQuadOverlay
-          groups={groups}
-          activeGroupId={activeGroupId}
-          onSelectGroup={onSelectGroup}
-          onUpdateCorner={onUpdateCorner}
-        />
-      )}
+      {showMeshOverlay && <ObiageQuadOverlay groups={groups} activeGroupId={activeGroupId} onSelectGroup={onSelectGroup} onUpdateCorner={onUpdateCorner} />}
     </div>
   );
 }
 
 function TricolorDiagramCard({
-  blocks,
-  outputs,
-  activeZone,
-  onSelectZone,
-  onRotate,
+  blocks, outputs, activeZone, onSelectZone, onRotate,
 }: {
   blocks: TricolorBlocks;
   outputs: Record<ObiageZoneId, ObiagePatternOutput>;
@@ -1997,242 +805,74 @@ function TricolorDiagramCard({
   onSelectZone: (zone: ObiageZoneId) => void;
   onRotate: () => void;
 }) {
-  const flatGridStyle: CSSProperties = {
-    gridTemplateColumns:
-      String(OBIAGE_ZONE_CM.sideA) +
-      'fr ' +
-      String(OBIAGE_ZONE_CM.center) +
-      'fr ' +
-      String(OBIAGE_ZONE_CM.sideB) +
-      'fr',
-  };
-
+  const flatGrid: CSSProperties = { gridTemplateColumns: '35fr 102fr 35fr' };
   return (
     <div className="bg-white border border-neutral-200 p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
-          <span className="text-[11px] font-medium tracking-[0.08em] text-neutral-900">
-            展開図と結び方の見え方
-          </span>
-          <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-400 tabular-nums">
-            {String(OBIAGE_ZONE_CM.sideA)} : {String(OBIAGE_ZONE_CM.center)} :{' '}
-            {String(OBIAGE_ZONE_CM.sideB)} cm
-          </span>
+          <span className="text-[11px] font-medium tracking-[0.08em] text-neutral-900">展開図と結び方の見え方</span>
+          <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-400 tabular-nums">35 : 102 : 35 cm</span>
         </div>
-        <button
-          type="button"
-          onClick={onRotate}
-          className="font-mono text-[9.5px] tracking-[0.1em] border border-neutral-200 bg-neutral-50 hover:border-neutral-950 hover:text-neutral-950 text-neutral-600 px-2.5 py-1 transition-colors"
-          title="3ブロックの並び順をローテーション"
-        >
-          ⇄ ROTATE
-        </button>
+        <button type="button" onClick={onRotate} className="font-mono text-[9.5px] tracking-[0.1em] border border-neutral-200 bg-neutral-50 hover:border-neutral-950 px-2.5 py-1 text-neutral-600 transition-colors">⇄ ROTATE</button>
       </div>
-
       <div className="space-y-1.5">
-        <div className="flex items-baseline justify-between font-mono text-[9px] tracking-[0.12em] text-neutral-400">
-          <span>
-            FLAT LAYOUT / 約{String(OBIAGE_TOTAL_LENGTH_CM)} ×{' '}
-            {String(OBIAGE_WIDTH_CM)} cm
-          </span>
+        <div className="flex justify-between font-mono text-[9px] tracking-[0.12em] text-neutral-400">
+          <span>FLAT LAYOUT / 約{OBIAGE_TOTAL_LENGTH_CM} × {OBIAGE_WIDTH_CM} cm</span>
           <span>クリックで編集切替</span>
         </div>
-
-        <div
-          className="grid w-full h-11 border border-neutral-300 overflow-hidden bg-white"
-          style={flatGridStyle}
-        >
-          {ZONE_META.map((zone, idx) => {
-            const active = activeZone === zone.id;
-            const style = buildMiniStripStyle(
-              blocks[zone.id].patternType,
-              outputs[zone.id],
-              0.78
-            );
-            const borderClass = idx > 0 ? ' border-l border-neutral-900/20' : '';
-            const activeClass = active
-              ? ' ring-2 ring-inset ring-neutral-950 z-10'
-              : ' opacity-90 hover:opacity-100';
-            return (
-              <button
-                key={zone.id}
-                type="button"
-                onClick={() => onSelectZone(zone.id)}
-                className={
-                  'relative h-full w-full transition-all' +
-                  borderClass +
-                  activeClass
-                }
-                style={style}
-                title={zone.label + ' を編集'}
-              >
-                <span className="sr-only">{zone.label}</span>
-              </button>
-            );
-          })}
+        <div className="grid w-full h-11 border border-neutral-300 overflow-hidden bg-white" style={flatGrid}>
+          {ZONE_META.map((z, i) => (
+            <button key={z.id} type="button" onClick={() => onSelectZone(z.id)} title={z.label + ' を編集'} style={buildMiniStripStyle(blocks[z.id].patternType, outputs[z.id], 0.78)} className={'relative h-full w-full' + (i > 0 ? ' border-l border-neutral-900/20' : '') + (activeZone === z.id ? ' ring-2 ring-inset ring-neutral-950 z-10' : ' opacity-90 hover:opacity-100')}>
+              <span className="sr-only">{z.label}</span>
+            </button>
+          ))}
         </div>
-
-        <div className="grid w-full text-center" style={flatGridStyle}>
-          {ZONE_META.map((zone) => {
-            const active = activeZone === zone.id;
-            return (
-              <button
-                key={zone.id}
-                type="button"
-                onClick={() => onSelectZone(zone.id)}
-                className={
-                  'pt-0.5 text-[10px] leading-tight transition-colors ' +
-                  (active
-                    ? 'font-semibold text-neutral-950'
-                    : 'text-neutral-500 hover:text-neutral-900')
-                }
-              >
-                <span>{zone.shortLabel}</span>
-                <span className="ml-1 font-mono text-[9px] text-neutral-400 tabular-nums">
-                  {String(OBIAGE_ZONE_CM[zone.id])}cm
-                </span>
-              </button>
-            );
-          })}
+        <div className="grid w-full text-center" style={flatGrid}>
+          {ZONE_META.map((z) => (
+            <button key={z.id} type="button" onClick={() => onSelectZone(z.id)} className={'pt-0.5 text-[10px] ' + (activeZone === z.id ? 'font-semibold text-neutral-950' : 'text-neutral-500 hover:text-neutral-900')}>
+              {z.shortLabel}<span className="ml-1 font-mono text-[9px] text-neutral-400 tabular-nums">{OBIAGE_ZONE_CM[z.id]}cm</span>
+            </button>
+          ))}
         </div>
       </div>
-
       <div className="border-t border-neutral-200 pt-3.5 space-y-2.5">
-        <div className="font-mono text-[9px] tracking-[0.14em] text-neutral-400">
-          3-WAY STYLING / 結び方による表情の変化（正面イメージ）
-        </div>
-
+        <div className="font-mono text-[9px] tracking-[0.14em] text-neutral-400">3-WAY STYLING / 結び方による表情の変化</div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div className="space-y-1">
-            <div
-              className="grid h-6 w-full border border-neutral-200 overflow-hidden"
-              style={{ gridTemplateColumns: '42fr 16fr 42fr' }}
-            >
-              <div
-                style={buildMiniStripStyle(
-                  blocks.center.patternType,
-                  outputs.center,
-                  0.65
-                )}
-              />
-              <div
-                className="border-x border-black/15"
-                style={buildMiniStripStyle(
-                  blocks.sideA.patternType,
-                  outputs.sideA,
-                  0.65
-                )}
-              />
-              <div
-                style={buildMiniStripStyle(
-                  blocks.center.patternType,
-                  outputs.center,
-                  0.65
-                )}
-              />
+            <div className="grid h-6 border border-neutral-200 overflow-hidden" style={{ gridTemplateColumns: '42fr 16fr 42fr' }}>
+              <div style={buildMiniStripStyle(blocks.center.patternType, outputs.center, 0.65)} />
+              <div className="border-x border-black/15" style={buildMiniStripStyle(blocks.sideA.patternType, outputs.sideA, 0.65)} />
+              <div style={buildMiniStripStyle(blocks.center.patternType, outputs.center, 0.65)} />
             </div>
-            <div className="text-[10px] text-neutral-600 leading-tight">
-              ① 端Aを上に一結び
-            </div>
+            <div className="text-[10px] text-neutral-600">① 端Aを上に一結び</div>
           </div>
-
           <div className="space-y-1">
-            <div
-              className="grid h-6 w-full border border-neutral-200 overflow-hidden"
-              style={{ gridTemplateColumns: '42fr 16fr 42fr' }}
-            >
-              <div
-                style={buildMiniStripStyle(
-                  blocks.center.patternType,
-                  outputs.center,
-                  0.65
-                )}
-              />
-              <div
-                className="border-x border-black/15"
-                style={buildMiniStripStyle(
-                  blocks.sideB.patternType,
-                  outputs.sideB,
-                  0.65
-                )}
-              />
-              <div
-                style={buildMiniStripStyle(
-                  blocks.center.patternType,
-                  outputs.center,
-                  0.65
-                )}
-              />
+            <div className="grid h-6 border border-neutral-200 overflow-hidden" style={{ gridTemplateColumns: '42fr 16fr 42fr' }}>
+              <div style={buildMiniStripStyle(blocks.center.patternType, outputs.center, 0.65)} />
+              <div className="border-x border-black/15" style={buildMiniStripStyle(blocks.sideB.patternType, outputs.sideB, 0.65)} />
+              <div style={buildMiniStripStyle(blocks.center.patternType, outputs.center, 0.65)} />
             </div>
-            <div className="text-[10px] text-neutral-600 leading-tight">
-              ② 端Bを上に一結び
-            </div>
+            <div className="text-[10px] text-neutral-600">② 端Bを上に一結び</div>
           </div>
-
           <div className="space-y-1">
-            <div
-              className="grid h-6 w-full border border-neutral-200 overflow-hidden"
-              style={{ gridTemplateColumns: '34fr 16fr 16fr 34fr' }}
-            >
-              <div
-                style={buildMiniStripStyle(
-                  blocks.center.patternType,
-                  outputs.center,
-                  0.65
-                )}
-              />
-              <div
-                className="border-l border-black/15"
-                style={buildMiniStripStyle(
-                  blocks.sideA.patternType,
-                  outputs.sideA,
-                  0.65
-                )}
-              />
-              <div
-                className="border-x border-black/15"
-                style={buildMiniStripStyle(
-                  blocks.sideB.patternType,
-                  outputs.sideB,
-                  0.65
-                )}
-              />
-              <div
-                style={buildMiniStripStyle(
-                  blocks.center.patternType,
-                  outputs.center,
-                  0.65
-                )}
-              />
+            <div className="grid h-6 border border-neutral-200 overflow-hidden" style={{ gridTemplateColumns: '34fr 16fr 16fr 34fr' }}>
+              <div style={buildMiniStripStyle(blocks.center.patternType, outputs.center, 0.65)} />
+              <div className="border-l border-black/15" style={buildMiniStripStyle(blocks.sideA.patternType, outputs.sideA, 0.65)} />
+              <div className="border-x border-black/15" style={buildMiniStripStyle(blocks.sideB.patternType, outputs.sideB, 0.65)} />
+              <div style={buildMiniStripStyle(blocks.center.patternType, outputs.center, 0.65)} />
             </div>
-            <div className="text-[10px] text-neutral-600 leading-tight">
-              ③ 中央をつまんで3色見せ
-            </div>
+            <div className="text-[10px] text-neutral-600">③ 中央をつまんで3色見せ</div>
           </div>
         </div>
-
-        <p className="text-[9.5px] text-neutral-400 leading-relaxed">
-          ※帯結びの後ろにヒダ飾りとして出しても、3つの柄・色の重なりが活きます。
-        </p>
       </div>
     </div>
   );
 }
 
 function ObiageMeshAdjustPanel({
-  groups,
-  backDesatPct,
-  activeGroupId,
-  isolateActive,
-  copyGroupFeedback,
-  onSelectGroup,
-  onToggleIsolate,
-  onApplyTestStripe,
-  onUpdateCorner,
-  onUpdateField,
-  onUpdateBackDesat,
-  onCopyCode,
-  onReset,
+  groups, backDesatPct, activeGroupId, isolateActive, copyGroupFeedback,
+  onSelectGroup, onToggleIsolate, onApplyTestStripe, onUpdateCorner,
+  onUpdateField, onUpdateBackDesat, onCopyCode, onReset,
 }: {
   groups: ObiageLayerGroupSpec[];
   backDesatPct: number;
@@ -2242,481 +882,149 @@ function ObiageMeshAdjustPanel({
   onSelectGroup: (id: ObiageLayerGroupId) => void;
   onToggleIsolate: () => void;
   onApplyTestStripe: () => void;
-  onUpdateCorner: (
-    groupId: ObiageLayerGroupId,
-    key: QuadCornerKey,
-    nextPt: [number, number]
-  ) => void;
-  onUpdateField: (
-    id: ObiageLayerGroupId,
-    field:
-      | 'widthMm'
-      | 'lengthMm'
-      | 'scale'
-      | 'texRot'
-      | 'shiftX'
-      | 'shiftY'
-      | 'segments'
-      | 'flatRot',
-    value: number
-  ) => void;
-  onUpdateBackDesat: (value: number) => void;
+  onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, nextPt: [number, number]) => void;
+  onUpdateField: (id: ObiageLayerGroupId, field: GroupFieldKey, value: number) => void;
+  onUpdateBackDesat: (v: number) => void;
   onCopyCode: () => void;
   onReset: () => void;
 }) {
-  const activeGroup =
-    groups.find((g) => g.id === activeGroupId) ?? groups[0];
+  const g = groups.find((item) => item.id === activeGroupId) ?? groups[0];
+  const sliders: Array<{ field: GroupFieldKey; label: string; min: number; max: number; step: number; fmt: (v: number) => string }> = [
+    { field: 'widthMm', label: 'WIDTH MM / 幅基準', min: 60, max: 400, step: 5, fmt: (v) => Math.round(v) + 'mm' },
+    { field: 'lengthMm', label: 'LENGTH MM / 長さ基準', min: 60, max: 800, step: 5, fmt: (v) => Math.round(v) + 'mm' },
+    { field: 'scale', label: 'SCALE / 柄倍率', min: 40, max: 200, step: 1, fmt: (v) => Math.round(v) + '%' },
+    { field: 'segments', label: 'SEGMENTS / 分割数', min: 4, max: 24, step: 1, fmt: (v) => String(Math.round(v)) },
+    { field: 'shiftX', label: 'SHIFT X / 横送り', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
+    { field: 'shiftY', label: 'SHIFT Y / 縦送り', min: -50, max: 50, step: 0.5, fmt: (v) => v.toFixed(1) + '%' },
+  ];
 
   return (
     <div className="bg-white border border-neutral-300 p-4 sm:p-5 text-left space-y-4 animate-fade-in">
       <div className="pb-3 border-b border-neutral-200 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h4 className="text-[11.5px] font-semibold tracking-[0.06em] text-neutral-950">
-            帯揚げ 4点パース（台形メッシュ）調整
-          </h4>
-          <p className="text-[10px] text-neutral-500 mt-0.5 leading-relaxed">
-            プレビュー上の四角ハンドル（TL/TR/BR/BL）をドラッグして布の4隅とパース線に合わせます。02・04 と 03・05 は同じ4点を共有するため、切り替え線の柄がズレずに連動します。
-          </p>
+          <h4 className="text-[11.5px] font-semibold tracking-[0.06em] text-neutral-950">帯揚げ 4点パース（台形メッシュ）調整</h4>
+          <p className="text-[10px] text-neutral-500 mt-0.5 leading-relaxed">四角ハンドル（TL/TR/BR/BL）をドラッグして布の4隅に合わせてください。02・04 と 03・05 は同じ4点を共有します。</p>
         </div>
-
         <div className="flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleIsolate}
-            className={
-              'px-2.5 py-1 text-[10px] border transition-colors ' +
-              (isolateActive
-                ? 'bg-neutral-950 text-white border-neutral-950'
-                : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950')
-            }
-          >
-            選択グループを強調
-          </button>
-          <button
-            type="button"
-            onClick={onApplyTestStripe}
-            className="px-2.5 py-1 text-[10px] border border-neutral-300 bg-white text-neutral-700 hover:border-neutral-950 transition-colors"
-          >
-            確認用の細縞を適用
-          </button>
+          <button type="button" onClick={onToggleIsolate} className={'px-2.5 py-1 text-[10px] border transition-colors ' + (isolateActive ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white text-neutral-700 border-neutral-300 hover:border-neutral-950')}>選択グループを強調</button>
+          <button type="button" onClick={onApplyTestStripe} className="px-2.5 py-1 text-[10px] border border-neutral-300 bg-white text-neutral-700 hover:border-neutral-950 transition-colors">確認用の細縞を適用</button>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-1 bg-neutral-100 p-0.5 border border-neutral-200">
-        {groups.map((group) => {
-          const active = group.id === activeGroup.id;
-          return (
-            <button
-              key={group.id}
-              type="button"
-              onClick={() => onSelectGroup(group.id)}
-              className={
-                'py-1.5 px-1 text-[10.5px] transition-colors truncate ' +
-                (active
-                  ? 'bg-neutral-950 text-white font-medium'
-                  : 'text-neutral-600 hover:text-neutral-950')
-              }
-            >
-              {group.shortLabel}
-            </button>
-          );
-        })}
+        {groups.map((item) => (
+          <button key={item.id} type="button" onClick={() => onSelectGroup(item.id)} className={'py-1.5 px-1 text-[10.5px] truncate ' + (item.id === g.id ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600 hover:text-neutral-950')}>{item.shortLabel}</button>
+        ))}
       </div>
 
       <div className="space-y-4 border border-neutral-200 bg-neutral-50/50 p-3.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[11px] font-medium text-neutral-900">
-            {activeGroup.label}
-          </span>
-          <span className="font-mono text-[9.5px] tracking-[0.06em] text-neutral-400">
-            {activeGroup.filesLabel}
-          </span>
+        <div className="flex flex-wrap justify-between items-baseline gap-2">
+          <span className="text-[11px] font-medium text-neutral-900">{g.label}</span>
+          <span className="font-mono text-[9.5px] text-neutral-400">{g.filesLabel}</span>
         </div>
-
-        {/* 4隅の座標スライダー */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {CORNER_META.map((item) => {
-            const pt = getQuadCorner(activeGroup.quad, item.key);
+            const pt = getQuadCorner(g.quad, item.key);
             return (
-              <div
-                key={item.key}
-                className="bg-white border border-neutral-200 p-2.5 space-y-2"
-              >
-                <div className="flex justify-between items-baseline text-[10px] tabular-nums">
-                  <span className="font-medium text-neutral-800">
-                    {item.label}
-                  </span>
-                  <span className="font-mono text-neutral-400">
-                    {pt[0].toFixed(1)}, {pt[1].toFixed(1)}
-                  </span>
+              <div key={item.key} className="bg-white border border-neutral-200 p-2.5 space-y-2">
+                <div className="flex justify-between text-[10px] tabular-nums">
+                  <span className="font-medium text-neutral-800">{item.label}</span>
+                  <span className="font-mono text-neutral-400">{pt[0].toFixed(1)}, {pt[1].toFixed(1)}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="flex justify-between text-[9px] text-neutral-400 mb-1">
-                      <span>X</span>
-                      <span className="font-mono text-neutral-700">
-                        {pt[0].toFixed(1)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min="-20"
-                      max="120"
-                      step="0.2"
-                      value={pt[0]}
-                      onChange={(e) =>
-                        onUpdateCorner(activeGroup.id, item.key, [
-                          Number(e.target.value),
-                          pt[1],
-                        ])
-                      }
-                      className="lab-slider"
-                    />
+                    <div className="flex justify-between text-[9px] text-neutral-400 mb-1"><span>X</span><span className="font-mono text-neutral-700">{pt[0].toFixed(1)}%</span></div>
+                    <input type="range" min="-20" max="120" step="0.2" value={pt[0]} onChange={(e) => onUpdateCorner(g.id, item.key, [Number(e.target.value), pt[1]])} className="lab-slider" />
                   </div>
                   <div>
-                    <div className="flex justify-between text-[9px] text-neutral-400 mb-1">
-                      <span>Y</span>
-                      <span className="font-mono text-neutral-700">
-                        {pt[1].toFixed(1)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min="-20"
-                      max="120"
-                      step="0.2"
-                      value={pt[1]}
-                      onChange={(e) =>
-                        onUpdateCorner(activeGroup.id, item.key, [
-                          pt[0],
-                          Number(e.target.value),
-                        ])
-                      }
-                      className="lab-slider"
-                    />
+                    <div className="flex justify-between text-[9px] text-neutral-400 mb-1"><span>Y</span><span className="font-mono text-neutral-700">{pt[1].toFixed(1)}%</span></div>
+                    <input type="range" min="-20" max="120" step="0.2" value={pt[1]} onChange={(e) => onUpdateCorner(g.id, item.key, [pt[0], Number(e.target.value)])} className="lab-slider" />
                   </div>
                 </div>
               </div>
             );
           })}
         </div>
-
-        {/* 物理寸法・柄送り・回転 */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3.5 pt-2 border-t border-neutral-200">
-          <div>
-            <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
-              <span>WIDTH MM / 幅基準</span>
-              <span className="font-mono text-neutral-900">
-                {String(Math.round(activeGroup.widthMm))}mm
-              </span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-3 pt-2 border-t border-neutral-200">
+          {sliders.map((s) => (
+            <div key={s.field}>
+              <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
+                <span>{s.label}</span>
+                <span className="font-mono text-neutral-900">{s.fmt(g[s.field])}</span>
+              </div>
+              <input type="range" min={s.min} max={s.max} step={s.step} value={g[s.field]} onChange={(e) => onUpdateField(g.id, s.field, Number(e.target.value))} className="lab-slider" />
             </div>
-            <input
-              type="range"
-              min="60"
-              max="400"
-              step="5"
-              value={activeGroup.widthMm}
-              onChange={(e) =>
-                onUpdateField(activeGroup.id, 'widthMm', Number(e.target.value))
-              }
-              className="lab-slider"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
-              <span>LENGTH MM / 長さ基準</span>
-              <span className="font-mono text-neutral-900">
-                {String(Math.round(activeGroup.lengthMm))}mm
-              </span>
-            </div>
-            <input
-              type="range"
-              min="60"
-              max="800"
-              step="5"
-              value={activeGroup.lengthMm}
-              onChange={(e) =>
-                onUpdateField(
-                  activeGroup.id,
-                  'lengthMm',
-                  Number(e.target.value)
-                )
-              }
-              className="lab-slider"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
-              <span>SCALE / 柄倍率</span>
-              <span className="font-mono text-neutral-900">
-                {String(Math.round(activeGroup.scale))}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="40"
-              max="200"
-              step="1"
-              value={activeGroup.scale}
-              onChange={(e) =>
-                onUpdateField(activeGroup.id, 'scale', Number(e.target.value))
-              }
-              className="lab-slider"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
-              <span>SEGMENTS / 分割数</span>
-              <span className="font-mono text-neutral-900">
-                {String(Math.round(activeGroup.segments))}
-              </span>
-            </div>
-            <input
-              type="range"
-              min="4"
-              max="24"
-              step="1"
-              value={activeGroup.segments}
-              onChange={(e) =>
-                onUpdateField(
-                  activeGroup.id,
-                  'segments',
-                  Number(e.target.value)
-                )
-              }
-              className="lab-slider"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
-              <span>SHIFT X / 横送り</span>
-              <span className="font-mono text-neutral-900">
-                {activeGroup.shiftX.toFixed(1)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="-50"
-              max="50"
-              step="0.5"
-              value={activeGroup.shiftX}
-              onChange={(e) =>
-                onUpdateField(activeGroup.id, 'shiftX', Number(e.target.value))
-              }
-              className="lab-slider"
-            />
-          </div>
-
-          <div>
-            <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
-              <span>SHIFT Y / 縦送り</span>
-              <span className="font-mono text-neutral-900">
-                {activeGroup.shiftY.toFixed(1)}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="-50"
-              max="50"
-              step="0.5"
-              value={activeGroup.shiftY}
-              onChange={(e) =>
-                onUpdateField(activeGroup.id, 'shiftY', Number(e.target.value))
-              }
-              className="lab-slider"
-            />
-          </div>
-
+          ))}
           <div className="sm:col-span-2">
             <div className="flex justify-between text-[10px] text-neutral-500 mb-1.5 tabular-nums">
               <span>TEX ROT / 柄の追加回転</span>
-              <span className="font-mono text-neutral-900">
-                {formatSignedDeg(activeGroup.texRot)}
-              </span>
+              <span className="font-mono text-neutral-900">{fmtSignedDeg(g.texRot)}</span>
             </div>
-            <input
-              type="range"
-              min="-180"
-              max="180"
-              step="0.5"
-              value={activeGroup.texRot}
-              onChange={(e) =>
-                onUpdateField(activeGroup.id, 'texRot', Number(e.target.value))
-              }
-              className="lab-slider"
-            />
+            <input type="range" min="-180" max="180" step="0.5" value={g.texRot} onChange={(e) => onUpdateField(g.id, 'texRot', Number(e.target.value))} className="lab-slider" />
             <div className="mt-2 flex gap-1">
               {QUICK_ROT_DEGREES.map((deg) => (
-                <button
-                  key={deg}
-                  type="button"
-                  onClick={() => onUpdateField(activeGroup.id, 'texRot', deg)}
-                  className={
-                    'flex-1 py-0.5 font-mono text-[9.5px] border transition-colors ' +
-                    (Math.abs(activeGroup.texRot - deg) < 0.01
-                      ? 'bg-neutral-950 text-white border-neutral-950'
-                      : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-950')
-                  }
-                >
-                  {formatSignedDeg(deg)}
-                </button>
+                <button key={deg} type="button" onClick={() => onUpdateField(g.id, 'texRot', deg)} className={'flex-1 py-0.5 font-mono text-[9.5px] border ' + (Math.abs(g.texRot - deg) < 0.01 ? 'bg-neutral-950 text-white border-neutral-950' : 'bg-white text-neutral-600 border-neutral-200 hover:border-neutral-950')}>{fmtSignedDeg(deg)}</button>
               ))}
             </div>
           </div>
         </div>
       </div>
 
-      {/* 裏面（obiage01）彩度調整 */}
       <div className="border border-neutral-200 bg-white p-3 space-y-2">
-        <div className="flex justify-between items-baseline text-[10px] tabular-nums">
-          <span className="font-medium text-neutral-800">
-            01 裏面 彩度ダウン（裏地の褪せ感）
-          </span>
-          <span className="font-mono text-neutral-900">
-            -{String(Math.round(backDesatPct))}%
-          </span>
+        <div className="flex justify-between text-[10px] tabular-nums">
+          <span className="font-medium text-neutral-800">01 裏面 彩度ダウン</span>
+          <span className="font-mono text-neutral-900">-{Math.round(backDesatPct)}%</span>
         </div>
-        <input
-          type="range"
-          min="0"
-          max="85"
-          step="5"
-          value={backDesatPct}
-          onChange={(e) => onUpdateBackDesat(Number(e.target.value))}
-          className="lab-slider"
-        />
+        <input type="range" min="0" max="85" step="5" value={backDesatPct} onChange={(e) => onUpdateBackDesat(Number(e.target.value))} className="lab-slider" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
-        <button
-          type="button"
-          onClick={onCopyCode}
-          className="py-2 px-4 bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] tracking-[0.06em] transition-colors"
-        >
-          {copyGroupFeedback === 'copied'
-            ? 'INITIAL_OBIAGE_GROUPS をコピーしました'
-            : copyGroupFeedback === 'error'
-              ? 'コピーに失敗しました'
-              : 'INITIAL_OBIAGE_GROUPS をコピー'}
+        <button type="button" onClick={onCopyCode} className="py-2 px-4 bg-neutral-950 hover:bg-neutral-800 text-white text-[11px] tracking-[0.06em]">
+          {copyGroupFeedback === 'copied' ? 'INITIAL_OBIAGE_GROUPS をコピーしました' : copyGroupFeedback === 'error' ? 'コピーに失敗しました' : 'INITIAL_OBIAGE_GROUPS をコピー'}
         </button>
-        <button
-          type="button"
-          onClick={onReset}
-          className="py-2 px-4 border border-neutral-300 bg-white hover:border-neutral-950 text-neutral-700 text-[11px] tracking-[0.06em] transition-colors"
-        >
-          初期値に戻す
-        </button>
+        <button type="button" onClick={onReset} className="py-2 px-4 border border-neutral-300 bg-white hover:border-neutral-950 text-neutral-700 text-[11px]">初期値に戻す</button>
       </div>
     </div>
   );
 }
 
-function SpecimenColorGrid({
-  selectedHex,
-  onSelect,
-  query,
-  onQueryChange,
-  maxHeightClass = 'max-h-[248px]',
-}: {
-  selectedHex: string;
-  onSelect: (hex: string) => void;
-  query: string;
-  onQueryChange: (val: string) => void;
-  maxHeightClass?: string;
-}) {
-  const trimmed = query.trim().toLowerCase();
-
-  const filtered = useMemo(() => {
-    if (!trimmed) return TRADITIONAL_COLORS;
-    return TRADITIONAL_COLORS.filter(
-      (col) =>
-        col.name.toLowerCase().includes(trimmed) ||
-        col.text.toLowerCase().includes(trimmed) ||
-        col.hex.toLowerCase().includes(trimmed)
-    );
-  }, [trimmed]);
-
+function SpecimenColorGrid({ selectedHex, onSelect, query, onQueryChange }: { selectedHex: string; onSelect: (hex: string) => void; query: string; onQueryChange: (v: string) => void; }) {
+  const t = query.trim().toLowerCase();
+  const filtered = useMemo(
+    () => (t ? TRADITIONAL_COLORS.filter((c) => c.name.toLowerCase().includes(t) || c.text.toLowerCase().includes(t) || c.hex.toLowerCase().includes(t)) : TRADITIONAL_COLORS),
+    [t]
+  );
   return (
     <div className="space-y-3">
       <div className="relative">
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="色名・よみ・HEX で検索（例：藍 / えんじ / #163b5c）"
-          className="w-full border border-neutral-200 bg-white px-2.5 py-2 pr-7 text-[11px] text-neutral-900 placeholder:text-neutral-400 focus:border-neutral-950 focus:outline-none"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => onQueryChange('')}
-            aria-label="検索クリア"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-400 hover:text-neutral-900"
-          >
-            ×
-          </button>
-        )}
+        <input type="text" value={query} onChange={(e) => onQueryChange(e.target.value)} placeholder="色名・よみ・HEX で検索" className="w-full border border-neutral-200 bg-white px-2.5 py-2 pr-7 text-[11px] focus:border-neutral-950 focus:outline-none" />
+        {query && <button type="button" onClick={() => onQueryChange('')} aria-label="検索クリア" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-neutral-400 hover:text-neutral-900">×</button>}
       </div>
-
-      <div className={maxHeightClass + ' overflow-y-auto pr-1 scrollbar-thin'}>
+      <div className="max-h-[248px] overflow-y-auto pr-1 scrollbar-thin">
         {filtered.length > 0 ? (
           <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
             {filtered.map((col) => {
-              const isSelected =
-                col.hex.toLowerCase() === selectedHex.toLowerCase();
-              const btnClass =
-                'flex flex-col bg-white border text-left transition-colors overflow-hidden ' +
-                (isSelected
-                  ? 'border-neutral-950 ring-1 ring-neutral-950'
-                  : 'border-neutral-200 hover:border-neutral-500');
+              const sel = col.hex.toLowerCase() === selectedHex.toLowerCase();
               return (
-                <button
-                  key={col.name}
-                  type="button"
-                  title={col.name + ' ' + col.hex.toUpperCase()}
-                  onClick={() => onSelect(col.hex)}
-                  className={btnClass}
-                >
-                  <div
-                    className="h-7 w-full border-b border-neutral-200/70"
-                    style={{ backgroundColor: col.hex }}
-                  />
+                <button key={col.name} type="button" title={col.name + ' ' + col.hex.toUpperCase()} onClick={() => onSelect(col.hex)} className={'flex flex-col bg-white border text-left overflow-hidden ' + (sel ? 'border-neutral-950 ring-1 ring-neutral-950' : 'border-neutral-200 hover:border-neutral-500')}>
+                  <div className="h-7 w-full border-b border-neutral-200/70" style={{ backgroundColor: col.hex }} />
                   <div className="px-1.5 py-1 flex items-center justify-between gap-0.5">
-                    <span className="text-[8.5px] leading-none text-neutral-700 truncate">
-                      {col.name.split(' ')[0]}
-                    </span>
-                    {isSelected && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-neutral-950 shrink-0" />
-                    )}
+                    <span className="text-[8.5px] leading-none text-neutral-700 truncate">{col.name.split(' ')[0]}</span>
+                    {sel && <span className="h-1.5 w-1.5 rounded-full bg-neutral-950 shrink-0" />}
                   </div>
                 </button>
               );
             })}
           </div>
-        ) : (
-          <p className="py-6 text-center text-[11px] text-neutral-400">
-            「{query}」に一致する色が見つかりませんでした。
-          </p>
-        )}
+        ) : <p className="py-6 text-center text-[11px] text-neutral-400">一致する色が見つかりませんでした。</p>}
       </div>
     </div>
   );
 }
 
 function ObiagePatternEditor({
-  state,
-  output,
-  sectionOffset,
-  headingPrefix,
-  openPaletteFor,
-  colorQuery,
-  onSetOpenPaletteFor,
-  onColorQueryChange,
-  onUpdateState,
+  state, output, sectionOffset, headingPrefix, openPaletteFor, colorQuery,
+  onSetOpenPaletteFor, onColorQueryChange, onUpdateState,
 }: {
   state: ObiagePatternState;
   output: ObiagePatternOutput;
@@ -2724,123 +1032,68 @@ function ObiagePatternEditor({
   headingPrefix: string;
   openPaletteFor: 'bg' | 'pattern' | null;
   colorQuery: string;
-  onSetOpenPaletteFor: (target: 'bg' | 'pattern' | null) => void;
-  onColorQueryChange: (val: string) => void;
-  onUpdateState: (updater: (prev: ObiagePatternState) => ObiagePatternState) => void;
+  onSetOpenPaletteFor: (t: 'bg' | 'pattern' | null) => void;
+  onColorQueryChange: (v: string) => void;
+  onUpdateState: (u: (p: ObiagePatternState) => ObiagePatternState) => void;
 }) {
-  const bgReading = getColorReading(state.bgColor);
-  const motifReading = getColorReading(state.patternColor);
-  const colorStep =
-    state.patternType === 'plain' ? sectionOffset + 1 : sectionOffset + 2;
+  const colorStep = state.patternType === 'plain' ? sectionOffset + 1 : sectionOffset + 2;
+  const swatchCard = (target: 'bg' | 'pattern', hex: string, sub: string) => (
+    <button
+      type="button"
+      onClick={() => { onSetOpenPaletteFor(openPaletteFor === target ? null : target); onColorQueryChange(''); }}
+      className={'flex flex-col border text-left overflow-hidden ' + (openPaletteFor === target ? 'border-neutral-950' : 'border-neutral-200 hover:border-neutral-400')}
+    >
+      <div className={'h-10 w-full border-b ' + (isLightColor(hex) ? 'border-neutral-200' : 'border-neutral-200/80')} style={{ backgroundColor: hex }} />
+      <div className="px-3 py-2 bg-white flex items-baseline justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-mono text-[9px] tracking-[0.14em] text-neutral-400">{sub}</div>
+          <div className="text-[12px] font-medium text-neutral-950 truncate mt-0.5">
+            {formatColorShort(hex)}
+            {getColorReading(hex) && <span className="ml-1 text-[10px] font-normal text-neutral-400">{getColorReading(hex)}</span>}
+          </div>
+        </div>
+        <span className="font-mono text-[9.5px] text-neutral-400 shrink-0 tabular-nums">{hex.toUpperCase()}</span>
+      </div>
+    </button>
+  );
 
   return (
     <React.Fragment>
       <section className="p-5 sm:p-6 space-y-4">
         <div className="flex items-baseline justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] tracking-[0.16em] text-neutral-400">
-              {String(sectionOffset).padStart(2, '0')}
-            </span>
-            <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">
-              {headingPrefix}柄を選ぶ（無地＋幾何学5種）
-            </h2>
+            <span className="font-mono text-[10px] tracking-[0.16em] text-neutral-400">{String(sectionOffset).padStart(2, '0')}</span>
+            <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">{headingPrefix}柄を選ぶ（無地＋幾何学5種）</h2>
           </div>
-          <span className="font-mono text-[9.5px] tracking-[0.16em] text-neutral-400">
-            PATTERN
-          </span>
+          <span className="font-mono text-[9.5px] tracking-[0.16em] text-neutral-400">PATTERN</span>
         </div>
-
         <div className="grid grid-cols-3 gap-1.5">
-          {PATTERN_OPTIONS.map((opt) => {
-            const active = state.patternType === opt.value;
-            const btnClass =
-              'flex items-center gap-2 px-3 py-2.5 text-[11.5px] tracking-[0.04em] border transition-colors ' +
-              (active
-                ? 'bg-neutral-950 text-white border-neutral-950 font-medium'
-                : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400 hover:text-neutral-950');
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  onUpdateState((prev) => ({
-                    ...prev,
-                    patternType: opt.value,
-                  }));
-                  if (opt.value === 'plain' && openPaletteFor === 'pattern') {
-                    onSetOpenPaletteFor(null);
-                    onColorQueryChange('');
-                  }
-                }}
-                className={btnClass}
-              >
-                <PatternGlyph type={opt.value} />
-                <span>{opt.label}</span>
-              </button>
-            );
-          })}
+          {PATTERN_OPTIONS.map((opt) => (
+            <button
+              key={opt.value} type="button" aria-pressed={state.patternType === opt.value}
+              onClick={() => { onUpdateState((p) => ({ ...p, patternType: opt.value })); if (opt.value === 'plain' && openPaletteFor === 'pattern') { onSetOpenPaletteFor(null); onColorQueryChange(''); } }}
+              className={'flex items-center gap-2 px-3 py-2.5 text-[11.5px] border transition-colors ' + (state.patternType === opt.value ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400')}
+            >
+              <PatternGlyph type={opt.value} /><span>{opt.label}</span>
+            </button>
+          ))}
         </div>
-
         {state.patternType === 'stripe' && (
           <div className="flex items-center gap-3 pt-1">
             <span className="text-[10.5px] text-neutral-500 shrink-0">向き</span>
             <div className="flex flex-1 bg-neutral-100 p-0.5 border border-neutral-200">
-              {(
-                [
-                  { value: 'vertical', label: '縦縞（長手）' },
-                  { value: 'horizontal', label: '横縞（幅）' },
-                  { value: 'diagonal', label: '斜め' },
-                ] as const
-              ).map((dir) => (
-                <button
-                  key={dir.value}
-                  type="button"
-                  onClick={() =>
-                    onUpdateState((prev) => ({ ...prev, stripeDir: dir.value }))
-                  }
-                  className={
-                    'flex-1 py-1 text-[10.5px] tracking-[0.02em] transition-colors ' +
-                    (state.stripeDir === dir.value
-                      ? 'bg-white text-neutral-950 font-medium border border-neutral-200'
-                      : 'text-neutral-500 hover:text-neutral-900')
-                  }
-                >
-                  {dir.label}
-                </button>
+              {([{ value: 'vertical', label: '縦縞（長手）' }, { value: 'horizontal', label: '横縞（幅）' }, { value: 'diagonal', label: '斜め' }] as const).map((d) => (
+                <button key={d.value} type="button" onClick={() => onUpdateState((p) => ({ ...p, stripeDir: d.value }))} className={'flex-1 py-1 text-[10.5px] ' + (state.stripeDir === d.value ? 'bg-white text-neutral-950 font-medium border border-neutral-200' : 'text-neutral-500 hover:text-neutral-900')}>{d.label}</button>
               ))}
             </div>
           </div>
         )}
-
         {state.patternType === 'dot' && (
           <div className="flex items-center gap-3 pt-1">
             <span className="text-[10.5px] text-neutral-500 shrink-0">配置</span>
             <div className="flex flex-1 bg-neutral-100 p-0.5 border border-neutral-200">
-              {(
-                [
-                  { value: 'staggered', label: '千鳥（互い違い）' },
-                  { value: 'grid', label: '正方格子' },
-                ] as const
-              ).map((layout) => (
-                <button
-                  key={layout.value}
-                  type="button"
-                  onClick={() =>
-                    onUpdateState((prev) => ({
-                      ...prev,
-                      dotLayout: layout.value,
-                    }))
-                  }
-                  className={
-                    'flex-1 py-1 text-[11px] tracking-[0.04em] transition-colors ' +
-                    (state.dotLayout === layout.value
-                      ? 'bg-white text-neutral-950 font-medium border border-neutral-200'
-                      : 'text-neutral-500 hover:text-neutral-900')
-                  }
-                >
-                  {layout.label}
-                </button>
+              {([{ value: 'staggered', label: '千鳥' }, { value: 'grid', label: '正方格子' }] as const).map((l) => (
+                <button key={l.value} type="button" onClick={() => onUpdateState((p) => ({ ...p, dotLayout: l.value }))} className={'flex-1 py-1 text-[11px] ' + (state.dotLayout === l.value ? 'bg-white text-neutral-950 font-medium border border-neutral-200' : 'text-neutral-500 hover:text-neutral-900')}>{l.label}</button>
               ))}
             </div>
           </div>
@@ -2848,161 +1101,28 @@ function ObiagePatternEditor({
       </section>
 
       {state.patternType !== 'plain' && (
-        <section className="p-5 sm:p-6 space-y-5">
+        <section className="p-5 sm:p-6 space-y-4">
           <div className="flex items-baseline justify-between">
             <div className="flex items-center gap-2">
-              <span className="font-mono text-[10px] tracking-[0.16em] text-neutral-400">
-                {String(sectionOffset + 1).padStart(2, '0')}
-              </span>
-              <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">
-                寸法を調整（実寸 mm 目安）
-              </h2>
+              <span className="font-mono text-[10px] tracking-[0.16em] text-neutral-400">{String(sectionOffset + 1).padStart(2, '0')}</span>
+              <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">寸法を調整（mm目安）</h2>
             </div>
-            <span className="font-mono text-[10px] tracking-[0.1em] text-neutral-500 tabular-nums">
-              REPEAT {output.tileSizeMm}mm
-            </span>
+            <span className="font-mono text-[10px] text-neutral-500 tabular-nums">REPEAT {output.tileSizeMm}mm</span>
           </div>
-
-          {state.patternType === 'dot' && (
-            <div className="space-y-5">
-              <div>
-                <div className="flex justify-between items-baseline mb-2.5">
-                  <span className="text-[11px] text-neutral-600">
-                    水玉の直径
-                  </span>
-                  <span className="font-mono text-[12px] font-medium text-neutral-950 tabular-nums">
-                    {state.primaryMm * 2}
-                    <span className="text-[10px] text-neutral-400 ml-0.5">
-                      mm
-                    </span>
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="1"
-                  max="30"
-                  value={state.primaryMm}
-                  onChange={(e) =>
-                    onUpdateState((prev) => ({
-                      ...prev,
-                      primaryMm: Number(e.target.value),
-                    }))
-                  }
-                  className="lab-slider"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between items-baseline mb-2.5">
-                  <span className="text-[11px] text-neutral-600">
-                    間隔（余白）
-                  </span>
-                  <span className="font-mono text-[12px] font-medium text-neutral-950 tabular-nums">
-                    {state.secondaryMm}
-                    <span className="text-[10px] text-neutral-400 ml-0.5">
-                      mm
-                    </span>
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="60"
-                  value={state.secondaryMm}
-                  onChange={(e) =>
-                    onUpdateState((prev) => ({
-                      ...prev,
-                      secondaryMm: Number(e.target.value),
-                    }))
-                  }
-                  className="lab-slider"
-                />
-              </div>
+          <div>
+            <div className="flex justify-between mb-2">
+              <span className="text-[11px] text-neutral-600">{state.patternType === 'dot' ? '水玉の直径' : state.patternType === 'checker' ? '1マスの大きさ' : '線の太さ'}</span>
+              <span className="font-mono text-[12px] font-medium tabular-nums">{state.patternType === 'dot' ? state.primaryMm * 2 : state.primaryMm}mm</span>
             </div>
-          )}
-
-          {state.patternType === 'checker' && (
+            <input type="range" min={state.patternType === 'checker' ? 2 : 1} max={state.patternType === 'dot' ? 30 : state.patternType === 'checker' ? 60 : 40} value={state.primaryMm} onChange={(e) => onUpdateState((p) => ({ ...p, primaryMm: Number(e.target.value) }))} className="lab-slider" />
+          </div>
+          {state.patternType !== 'checker' && (
             <div>
-              <div className="flex justify-between items-baseline mb-2.5">
-                <span className="text-[11px] text-neutral-600">
-                  1マスの大きさ
-                </span>
-                <span className="font-mono text-[12px] font-medium text-neutral-950 tabular-nums">
-                  {state.primaryMm}
-                  <span className="text-[10px] text-neutral-400 ml-0.5">
-                    mm
-                  </span>
-                </span>
+              <div className="flex justify-between mb-2">
+                <span className="text-[11px] text-neutral-600">間隔（余白）</span>
+                <span className="font-mono text-[12px] font-medium tabular-nums">{state.secondaryMm}mm</span>
               </div>
-              <input
-                type="range"
-                min="2"
-                max="60"
-                value={state.primaryMm}
-                onChange={(e) =>
-                  onUpdateState((prev) => ({
-                    ...prev,
-                    primaryMm: Number(e.target.value),
-                  }))
-                }
-                className="lab-slider"
-              />
-            </div>
-          )}
-
-          {(state.patternType === 'stripe' ||
-            state.patternType === 'grid' ||
-            state.patternType === 'gingham') && (
-            <div className="space-y-5">
-              <div>
-                <div className="flex justify-between items-baseline mb-2.5">
-                  <span className="text-[11px] text-neutral-600">線の太さ</span>
-                  <span className="font-mono text-[12px] font-medium text-neutral-950 tabular-nums">
-                    {state.primaryMm}
-                    <span className="text-[10px] text-neutral-400 ml-0.5">
-                      mm
-                    </span>
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="1"
-                  max="40"
-                  value={state.primaryMm}
-                  onChange={(e) =>
-                    onUpdateState((prev) => ({
-                      ...prev,
-                      primaryMm: Number(e.target.value),
-                    }))
-                  }
-                  className="lab-slider"
-                />
-              </div>
-              <div>
-                <div className="flex justify-between items-baseline mb-2.5">
-                  <span className="text-[11px] text-neutral-600">
-                    間隔（余白）
-                  </span>
-                  <span className="font-mono text-[12px] font-medium text-neutral-950 tabular-nums">
-                    {state.secondaryMm}
-                    <span className="text-[10px] text-neutral-400 ml-0.5">
-                      mm
-                    </span>
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="60"
-                  value={state.secondaryMm}
-                  onChange={(e) =>
-                    onUpdateState((prev) => ({
-                      ...prev,
-                      secondaryMm: Number(e.target.value),
-                    }))
-                  }
-                  className="lab-slider"
-                />
-              </div>
+              <input type="range" min="0" max="60" value={state.secondaryMm} onChange={(e) => onUpdateState((p) => ({ ...p, secondaryMm: Number(e.target.value) }))} className="lab-slider" />
             </div>
           )}
         </section>
@@ -3011,166 +1131,26 @@ function ObiagePatternEditor({
       <section className="p-5 sm:p-6 space-y-4">
         <div className="flex items-baseline justify-between">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] tracking-[0.16em] text-neutral-400">
-              {String(colorStep).padStart(2, '0')}
-            </span>
-            <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">
-              色を選ぶ（伝統色 {TRADITIONAL_COLORS.length}色）
-            </h2>
+            <span className="font-mono text-[10px] tracking-[0.16em] text-neutral-400">{String(colorStep).padStart(2, '0')}</span>
+            <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">色を選ぶ（伝統色 {TRADITIONAL_COLORS.length}色）</h2>
           </div>
           {state.patternType !== 'plain' ? (
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateState((prev) => ({
-                  ...prev,
-                  bgColor: prev.patternColor,
-                  patternColor: prev.bgColor,
-                }))
-              }
-              className="font-mono text-[10px] tracking-[0.08em] text-neutral-500 hover:text-neutral-950 transition-colors"
-              title="地色と柄色を入れ替え"
-            >
-              ⇄ SWAP
-            </button>
-          ) : (
-            <span className="font-mono text-[9.5px] tracking-[0.16em] text-neutral-400">
-              SPECIMEN
-            </span>
-          )}
+            <button type="button" onClick={() => onUpdateState((p) => ({ ...p, bgColor: p.patternColor, patternColor: p.bgColor }))} className="font-mono text-[10px] text-neutral-500 hover:text-neutral-950">⇄ SWAP</button>
+          ) : <span className="font-mono text-[9.5px] text-neutral-400">SPECIMEN</span>}
         </div>
-
-        <div
-          className={
-            'grid gap-2.5 ' +
-            (state.patternType === 'plain' ? 'grid-cols-1' : 'grid-cols-2')
-          }
-        >
-          <button
-            type="button"
-            onClick={() => {
-              onSetOpenPaletteFor(openPaletteFor === 'bg' ? null : 'bg');
-              onColorQueryChange('');
-            }}
-            className={
-              'flex flex-col border text-left transition-colors overflow-hidden ' +
-              (openPaletteFor === 'bg'
-                ? 'border-neutral-950'
-                : 'border-neutral-200 hover:border-neutral-400')
-            }
-          >
-            <div
-              className={
-                'h-10 w-full border-b ' +
-                (isLightColor(state.bgColor)
-                  ? 'border-neutral-200'
-                  : 'border-neutral-200/80')
-              }
-              style={{ backgroundColor: state.bgColor }}
-            />
-            <div className="px-3 py-2 bg-white flex items-baseline justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-mono text-[9px] tracking-[0.14em] text-neutral-400">
-                  {state.patternType === 'plain'
-                    ? 'BASE / 無地'
-                    : 'GROUND / 地色'}
-                </div>
-                <div className="text-[12px] font-medium text-neutral-950 truncate mt-0.5">
-                  {formatColorShort(state.bgColor)}
-                  {bgReading && (
-                    <span className="ml-1 text-[10px] font-normal text-neutral-400">
-                      {bgReading}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <span className="font-mono text-[9.5px] text-neutral-400 shrink-0 tabular-nums">
-                {state.bgColor.toUpperCase()}
-              </span>
-            </div>
-          </button>
-
-          {state.patternType !== 'plain' && (
-            <button
-              type="button"
-              onClick={() => {
-                onSetOpenPaletteFor(
-                  openPaletteFor === 'pattern' ? null : 'pattern'
-                );
-                onColorQueryChange('');
-              }}
-              className={
-                'flex flex-col border text-left transition-colors overflow-hidden ' +
-                (openPaletteFor === 'pattern'
-                  ? 'border-neutral-950'
-                  : 'border-neutral-200 hover:border-neutral-400')
-              }
-            >
-              <div
-                className={
-                  'h-10 w-full border-b ' +
-                  (isLightColor(state.patternColor)
-                    ? 'border-neutral-200'
-                    : 'border-neutral-200/80')
-                }
-                style={{ backgroundColor: state.patternColor }}
-              />
-              <div className="px-3 py-2 bg-white flex items-baseline justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="font-mono text-[9px] tracking-[0.14em] text-neutral-400">
-                    MOTIF / 柄色
-                  </div>
-                  <div className="text-[12px] font-medium text-neutral-950 truncate mt-0.5">
-                    {formatColorShort(state.patternColor)}
-                    {motifReading && (
-                      <span className="ml-1 text-[10px] font-normal text-neutral-400">
-                        {motifReading}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <span className="font-mono text-[9.5px] text-neutral-400 shrink-0 tabular-nums">
-                  {state.patternColor.toUpperCase()}
-                </span>
-              </div>
-            </button>
-          )}
+        <div className={'grid gap-2.5 ' + (state.patternType === 'plain' ? 'grid-cols-1' : 'grid-cols-2')}>
+          {swatchCard('bg', state.bgColor, state.patternType === 'plain' ? 'BASE / 無地' : 'GROUND / 地色')}
+          {state.patternType !== 'plain' && swatchCard('pattern', state.patternColor, 'MOTIF / 柄色')}
         </div>
-
         {openPaletteFor && (
           <div className="bg-neutral-50 border border-neutral-200 p-3 space-y-3 animate-fade-in">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10.5px] font-medium text-neutral-700">
-                {openPaletteFor === 'bg'
-                  ? state.patternType === 'plain'
-                    ? '無地の色を選択'
-                    : '地色を選択'
-                  : '柄色を選択'}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  onSetOpenPaletteFor(null);
-                  onColorQueryChange('');
-                }}
-                className="font-mono text-[10px] tracking-[0.12em] text-neutral-400 hover:text-neutral-950"
-              >
-                CLOSE ×
-              </button>
+            <div className="flex justify-between">
+              <span className="text-[10.5px] font-medium text-neutral-700">{openPaletteFor === 'bg' ? (state.patternType === 'plain' ? '無地の色を選択' : '地色を選択') : '柄色を選択'}</span>
+              <button type="button" onClick={() => { onSetOpenPaletteFor(null); onColorQueryChange(''); }} className="font-mono text-[10px] text-neutral-400 hover:text-neutral-950">CLOSE ×</button>
             </div>
             <SpecimenColorGrid
-              selectedHex={
-                openPaletteFor === 'bg' ? state.bgColor : state.patternColor
-              }
-              onSelect={(hex) => {
-                onUpdateState((prev) =>
-                  openPaletteFor === 'bg'
-                    ? { ...prev, bgColor: hex }
-                    : { ...prev, patternColor: hex }
-                );
-                onSetOpenPaletteFor(null);
-                onColorQueryChange('');
-              }}
+              selectedHex={openPaletteFor === 'bg' ? state.bgColor : state.patternColor}
+              onSelect={(hex) => { onUpdateState((p) => (openPaletteFor === 'bg' ? { ...p, bgColor: hex } : { ...p, patternColor: hex })); onSetOpenPaletteFor(null); onColorQueryChange(''); }}
               query={colorQuery}
               onQueryChange={onColorQueryChange}
             />
@@ -3184,699 +1164,218 @@ function ObiagePatternEditor({
 export default function ObiagePage() {
   const [mode, setMode] = useState<ObiageMode>('tricolor');
   const [activeZone, setActiveZone] = useState<ObiageZoneId>('sideA');
-
-  const [tricolorBlocks, setTricolorBlocks] = useState<TricolorBlocks>({
-    sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA },
-    center: { ...DEFAULT_TRICOLOR_BLOCKS.center },
-    sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB },
-  });
-  const [singlePattern, setSinglePattern] = useState<ObiagePatternState>({
-    ...DEFAULT_SINGLE_PATTERN,
-  });
-
-  const [groups, setGroups] = useState<ObiageLayerGroupSpec[]>(() =>
-    cloneGroups(INITIAL_OBIAGE_GROUPS)
-  );
+  const [tricolorBlocks, setTricolorBlocks] = useState<TricolorBlocks>({ sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA }, center: { ...DEFAULT_TRICOLOR_BLOCKS.center }, sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB } });
+  const [singlePattern, setSinglePattern] = useState<ObiagePatternState>({ ...DEFAULT_SINGLE_PATTERN });
+  const [groups, setGroups] = useState<ObiageLayerGroupSpec[]>(() => cloneGroups(INITIAL_OBIAGE_GROUPS));
   const [perspEnabled, setPerspEnabled] = useState<boolean>(true);
-  const [backDesatPct, setBackDesatPct] = useState<number>(
-    INITIAL_BACK_DESAT_PCT
-  );
+  const [backDesatPct, setBackDesatPct] = useState<number>(INITIAL_BACK_DESAT_PCT);
   const [shadingMode, setShadingMode] = useState<ShadingMode>('weak');
   const [showAdjustPanel, setShowAdjustPanel] = useState<boolean>(false);
-  const [activeGroupId, setActiveGroupId] =
-    useState<ObiageLayerGroupId>('right');
+  const [activeGroupId, setActiveGroupId] = useState<ObiageLayerGroupId>('right');
   const [isolateActive, setIsolateActive] = useState<boolean>(false);
-
-  const [maskImages, setMaskImages] = useState<
-    Record<string, HTMLImageElement>
-  >({});
-  const [tileCanvases, setTileCanvases] = useState<
-    Record<string, HTMLCanvasElement>
-  >({});
-
-  const [openPaletteFor, setOpenPaletteFor] = useState<'bg' | 'pattern' | null>(
-    null
-  );
+  const [maskImages, setMaskImages] = useState<Record<string, HTMLImageElement>>({});
+  const [tileCanvases, setTileCanvases] = useState<Record<string, HTMLCanvasElement>>({});
+  const [openPaletteFor, setOpenPaletteFor] = useState<'bg' | 'pattern' | null>(null);
   const [colorQuery, setColorQuery] = useState<string>('');
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
-
-  const [title, setTitle] = useState<string>(
-    TRICOLOR_PRESETS[0].suggestedTitle
-  );
+  const [title, setTitle] = useState<string>(TRICOLOR_PRESETS[0].suggestedTitle);
   const [memo, setMemo] = useState<string>('');
   const [serialNumber, setSerialNumber] = useState<string>('');
-  const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'error'>(
-    'idle'
-  );
-  const [copyGroupFeedback, setCopyGroupFeedback] = useState<
-    'idle' | 'copied' | 'error'
-  >('idle');
+  const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [copyGroupFeedback, setCopyGroupFeedback] = useState<'idle' | 'copied' | 'error'>('idle');
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitResult, setSubmitResult] = useState<{
-    message: string;
-    redirectUrl?: string;
-  } | null>(null);
-
+  const [submitResult, setSubmitResult] = useState<{ message: string; redirectUrl?: string } | null>(null);
   const copyTimerRef = useRef<number | null>(null);
   const groupCopyTimerRef = useRef<number | null>(null);
 
-  const markImageFailed = useCallback((src: string) => {
-    setFailedSrcs((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
-  }, []);
+  const markImageFailed = useCallback((src: string) => setFailedSrcs((p) => (p[src] ? p : { ...p, [src]: true })), []);
 
   useEffect(() => {
     setSerialNumber(createSerialId());
     return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-      if (groupCopyTimerRef.current !== null) {
-        window.clearTimeout(groupCopyTimerRef.current);
-      }
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
     };
   }, []);
 
-  // マスクPNG 5枚を初回に一括プリロード
   useEffect(() => {
     let cancelled = false;
     ALL_OBIAGE_SRCS.forEach((src) => {
-      loadImage(src)
-        .then((img) => {
-          if (!cancelled) {
-            setMaskImages((prev) => ({ ...prev, [src]: img }));
-          }
-        })
-        .catch(() => {
-          if (!cancelled) markImageFailed(src);
-        });
+      loadImage(src).then((img) => { if (!cancelled) setMaskImages((p) => ({ ...p, [src]: img })); }).catch(() => { if (!cancelled) markImageFailed(src); });
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [markImageFailed]);
 
-  const tricolorOutputs: Record<ObiageZoneId, ObiagePatternOutput> = useMemo(
-    () => ({
-      sideA: buildObiagePatternOutput(tricolorBlocks.sideA),
-      center: buildObiagePatternOutput(tricolorBlocks.center),
-      sideB: buildObiagePatternOutput(tricolorBlocks.sideB),
-    }),
-    [tricolorBlocks]
-  );
+  const tricolorOutputs = useMemo<Record<ObiageZoneId, ObiagePatternOutput>>(() => ({
+    sideA: buildObiagePatternOutput(tricolorBlocks.sideA),
+    center: buildObiagePatternOutput(tricolorBlocks.center),
+    sideB: buildObiagePatternOutput(tricolorBlocks.sideB),
+  }), [tricolorBlocks]);
+  const singleOutput = useMemo(() => buildObiagePatternOutput(singlePattern), [singlePattern]);
 
-  const singleOutput = useMemo(
-    () => buildObiagePatternOutput(singlePattern),
-    [singlePattern]
-  );
-
-  const renderLayers: ObiageRenderLayer[] = useMemo(() => {
+  const renderLayers = useMemo<ObiageRenderLayer[]>(() => {
     if (mode === 'single') {
       return [
-        {
-          id: 'obiage01',
-          src: OBIAGE_IMAGES.back,
-          z: 10,
-          groupId: 'back',
-          output: singleOutput,
-          patternType: singlePattern.patternType,
-          isBack: true,
-        },
-        {
-          id: 'obiage02',
-          src: OBIAGE_IMAGES.rightBase,
-          z: 20,
-          groupId: 'right',
-          output: singleOutput,
-          patternType: singlePattern.patternType,
-          isBack: false,
-        },
-        {
-          id: 'obiage03',
-          src: OBIAGE_IMAGES.leftBase,
-          z: 30,
-          groupId: 'left',
-          output: singleOutput,
-          patternType: singlePattern.patternType,
-          isBack: false,
-        },
+        { id: 'obiage01', src: OBIAGE_IMAGES.back, z: 10, groupId: 'back', output: singleOutput, patternType: singlePattern.patternType, isBack: true },
+        { id: 'obiage02', src: OBIAGE_IMAGES.rightBase, z: 20, groupId: 'right', output: singleOutput, patternType: singlePattern.patternType, isBack: false },
+        { id: 'obiage03', src: OBIAGE_IMAGES.leftBase, z: 30, groupId: 'left', output: singleOutput, patternType: singlePattern.patternType, isBack: false },
       ];
     }
-
     return [
-      {
-        id: 'obiage01',
-        src: OBIAGE_IMAGES.back,
-        z: 10,
-        groupId: 'back',
-        output: tricolorOutputs.center,
-        patternType: tricolorBlocks.center.patternType,
-        isBack: true,
-      },
-      {
-        id: 'obiage02',
-        src: OBIAGE_IMAGES.rightBase,
-        z: 20,
-        groupId: 'right',
-        output: tricolorOutputs.center,
-        patternType: tricolorBlocks.center.patternType,
-        isBack: false,
-      },
-      {
-        id: 'obiage04',
-        src: OBIAGE_IMAGES.rightOverlay,
-        z: 25,
-        groupId: 'right',
-        output: tricolorOutputs.sideA,
-        patternType: tricolorBlocks.sideA.patternType,
-        isBack: false,
-      },
-      {
-        id: 'obiage03',
-        src: OBIAGE_IMAGES.leftBase,
-        z: 30,
-        groupId: 'left',
-        output: tricolorOutputs.center,
-        patternType: tricolorBlocks.center.patternType,
-        isBack: false,
-      },
-      {
-        id: 'obiage05',
-        src: OBIAGE_IMAGES.leftOverlay,
-        z: 35,
-        groupId: 'left',
-        output: tricolorOutputs.sideB,
-        patternType: tricolorBlocks.sideB.patternType,
-        isBack: false,
-      },
+      { id: 'obiage01', src: OBIAGE_IMAGES.back, z: 10, groupId: 'back', output: tricolorOutputs.center, patternType: tricolorBlocks.center.patternType, isBack: true },
+      { id: 'obiage02', src: OBIAGE_IMAGES.rightBase, z: 20, groupId: 'right', output: tricolorOutputs.center, patternType: tricolorBlocks.center.patternType, isBack: false },
+      { id: 'obiage04', src: OBIAGE_IMAGES.rightOverlay, z: 25, groupId: 'right', output: tricolorOutputs.sideA, patternType: tricolorBlocks.sideA.patternType, isBack: false },
+      { id: 'obiage03', src: OBIAGE_IMAGES.leftBase, z: 30, groupId: 'left', output: tricolorOutputs.center, patternType: tricolorBlocks.center.patternType, isBack: false },
+      { id: 'obiage05', src: OBIAGE_IMAGES.leftOverlay, z: 35, groupId: 'left', output: tricolorOutputs.sideB, patternType: tricolorBlocks.sideB.patternType, isBack: false },
     ];
-  }, [
-    mode,
-    singleOutput,
-    singlePattern.patternType,
-    tricolorOutputs,
-    tricolorBlocks,
-  ]);
+  }, [mode, singleOutput, singlePattern.patternType, tricolorOutputs, tricolorBlocks]);
 
-  // 表示中の各柄のタイルCanvasをキャッシュ生成
   useEffect(() => {
     let cancelled = false;
     const needed = new Map<string, ObiagePatternOutput>();
-    for (let i = 0; i < renderLayers.length; i += 1) {
-      const layer = renderLayers[i];
-      if (layer.patternType === 'plain') continue;
-      const key = layer.output.svgDataUrl + '|' + layer.output.bgColor;
-      if (!tileCanvases[key]) {
-        needed.set(key, layer.output);
-      }
-    }
-
-    if (needed.size === 0) return;
-
-    needed.forEach((output, key) => {
-      createPatternTileCanvas(output, TILE_CANVAS_SIZE)
-        .then((canvas) => {
-          if (!cancelled) {
-            setTileCanvases((prev) =>
-              prev[key] ? prev : { ...prev, [key]: canvas }
-            );
-          }
-        })
-        .catch(() => {
-          // 読み込み失敗時はCSSフォールバック維持
-        });
+    renderLayers.forEach((l) => {
+      if (l.patternType === 'plain') return;
+      const key = l.output.svgDataUrl + '|' + l.output.bgColor;
+      if (!tileCanvases[key]) needed.set(key, l.output);
     });
-
-    return () => {
-      cancelled = true;
-    };
+    needed.forEach((output, key) => {
+      createPatternTileCanvas(output, TILE_CANVAS_SIZE).then((canvas) => {
+        if (!cancelled) {
+          setTileCanvases((prev) => {
+            if (prev[key]) return prev;
+            const keys = Object.keys(prev);
+            const next = keys.length > 36 ? {} : { ...prev };
+            next[key] = canvas;
+            return next;
+          });
+        }
+      }).catch(() => {});
+    });
+    return () => { cancelled = true; };
   }, [renderLayers, tileCanvases]);
 
-  const missingImages = useMemo(
-    () =>
-      renderLayers
-        .map((layer) => layer.src)
-        .filter((src) => Boolean(failedSrcs[src])),
-    [renderLayers, failedSrcs]
-  );
-
+  const missingImages = useMemo(() => renderLayers.map((l) => l.src).filter((s) => Boolean(failedSrcs[s])), [renderLayers, failedSrcs]);
   const shadingOpacity = SHADING_OPACITY[shadingMode];
-  const trimmedTitle =
-    title.trim() ||
-    (mode === 'tricolor' ? 'トリコロール帯揚げ' : 'カスタム帯揚げ');
+  const trimmedTitle = title.trim() || (mode === 'tricolor' ? 'トリコロール帯揚げ' : 'カスタム帯揚げ');
 
   const fullSpecSummary = useMemo(() => {
-    const sizeLine =
-      'サイズ目安: 全長 約' +
-      String(OBIAGE_TOTAL_LENGTH_CM) +
-      'cm × 幅 約' +
-      String(OBIAGE_WIDTH_CM) +
-      'cm';
-    const lines: string[] = [];
-
-    if (mode === 'tricolor') {
-      lines.push(
-        'アイテム: 帯揚げ（トリコロール / 比率 ' +
-          String(OBIAGE_ZONE_CM.sideA) +
-          ' : ' +
-          String(OBIAGE_ZONE_CM.center) +
-          ' : ' +
-          String(OBIAGE_ZONE_CM.sideB) +
-          'cm）'
-      );
-      lines.push(sizeLine);
-      lines.push(
-        '【端A（約' +
-          String(OBIAGE_ZONE_CM.sideA) +
-          'cm）】\n' +
-          tricolorOutputs.sideA.specSummary
-      );
-      lines.push(
-        '【中央（約' +
-          String(OBIAGE_ZONE_CM.center) +
-          'cm）】\n' +
-          tricolorOutputs.center.specSummary
-      );
-      lines.push(
-        '【端B（約' +
-          String(OBIAGE_ZONE_CM.sideB) +
-          'cm）】\n' +
-          tricolorOutputs.sideB.specSummary
-      );
-      lines.push(
-        '裏面（01）: 中央柄の裏面表現（彩度 -' +
-          String(Math.round(backDesatPct)) +
-          '%）'
-      );
-    } else {
-      lines.push('アイテム: 帯揚げ（単体）');
-      lines.push(sizeLine);
-      lines.push(singleOutput.specSummary);
-    }
-
-    if (memo.trim()) {
-      lines.push('メモ: ' + memo.trim());
-    }
+    const sizeLine = 'サイズ目安: 全長 約' + OBIAGE_TOTAL_LENGTH_CM + 'cm × 幅 約' + OBIAGE_WIDTH_CM + 'cm';
+    const lines = mode === 'tricolor'
+      ? [
+          'アイテム: 帯揚げ（トリコロール / 比率 35 : 102 : 35 cm）', sizeLine,
+          '【端A（約35cm）】\n' + tricolorOutputs.sideA.specSummary,
+          '【中央（約102cm）】\n' + tricolorOutputs.center.specSummary,
+          '【端B（約35cm）】\n' + tricolorOutputs.sideB.specSummary,
+          '裏面（01）: 中央柄の裏面表現（彩度 -' + Math.round(backDesatPct) + '%）',
+        ]
+      : ['アイテム: 帯揚げ（単体）', sizeLine, singleOutput.specSummary];
+    if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
   }, [mode, tricolorOutputs, singleOutput, backDesatPct, memo]);
 
-  const handleSwitchMode = (nextMode: ObiageMode) => {
-    setMode(nextMode);
-    setOpenPaletteFor(null);
-    setColorQuery('');
-    setSubmitResult(null);
-    setSubmitError(null);
-  };
-
-  const handleSelectZone = (zone: ObiageZoneId) => {
-    setActiveZone(zone);
-    setOpenPaletteFor(null);
-    setColorQuery('');
-  };
-
-  const handleUpdateEditorState = (
-    updater: (prev: ObiagePatternState) => ObiagePatternState
-  ) => {
-    if (mode === 'single') {
-      setSinglePattern((prev) => updater(prev));
-    } else {
-      setTricolorBlocks((prev) => ({
-        ...prev,
-        [activeZone]: updater(prev[activeZone]),
-      }));
-    }
+  const handleUpdateEditorState = (u: (p: ObiagePatternState) => ObiagePatternState) => {
+    if (mode === 'single') setSinglePattern(u);
+    else setTricolorBlocks((p) => ({ ...p, [activeZone]: u(p[activeZone]) }));
     setSubmitResult(null);
   };
-
   const handleRotateBlocks = () => {
-    setTricolorBlocks((prev) => ({
-      sideA: prev.sideB,
-      center: prev.sideA,
-      sideB: prev.center,
-    }));
+    setTricolorBlocks((p) => ({ sideA: p.sideB, center: p.sideA, sideB: p.sideA === p.center ? p.center : p.center }));
     setSubmitResult(null);
   };
-
-  const handleShuffleColorsOnly = () => {
-    const picked = pickRandomDistinctHexes(6);
-    setTricolorBlocks((prev) => ({
-      sideA: {
-        ...prev.sideA,
-        bgColor: picked[0],
-        patternColor: picked[1],
-      },
-      center: {
-        ...prev.center,
-        bgColor: picked[2],
-        patternColor: picked[3],
-      },
-      sideB: {
-        ...prev.sideB,
-        bgColor: picked[4],
-        patternColor: picked[5],
-      },
+  const handleShuffleColors = () => {
+    const h = pickRandomDistinctHexes(6);
+    setTricolorBlocks((p) => ({
+      sideA: { ...p.sideA, bgColor: h[0], patternColor: h[1] },
+      center: { ...p.center, bgColor: h[2], patternColor: h[3] },
+      sideB: { ...p.sideB, bgColor: h[4], patternColor: h[5] },
     }));
-    setOpenPaletteFor(null);
-    setSubmitResult(null);
+    setOpenPaletteFor(null); setSubmitResult(null);
   };
-
   const handleShuffleAll = () => {
-    const patternPool: ObiagePatternType[] = [
-      'plain',
-      'plain',
-      'stripe',
-      'dot',
-      'grid',
-      'gingham',
-      'checker',
-    ];
-    const picked = pickRandomDistinctHexes(6);
-    const makeRandomBlock = (bg: string, pat: string): ObiagePatternState => {
-      const pType = patternPool[randomInt(0, patternPool.length - 1)];
-      const stripeDirs: StripeDirection[] = [
-        'vertical',
-        'horizontal',
-        'diagonal',
-      ];
-      return {
-        patternType: pType,
-        stripeDir: stripeDirs[randomInt(0, stripeDirs.length - 1)],
-        dotLayout: randomInt(0, 1) === 0 ? 'staggered' : 'grid',
-        bgColor: bg,
-        patternColor: pat,
-        primaryMm: pType === 'dot' ? randomInt(3, 7) : randomInt(3, 12),
-        secondaryMm: randomInt(4, 14),
-      };
+    const pool: ObiagePatternType[] = ['plain', 'plain', 'stripe', 'dot', 'grid', 'gingham', 'checker'];
+    const dirs: StripeDirection[] = ['vertical', 'horizontal', 'diagonal'];
+    const h = pickRandomDistinctHexes(6);
+    const mk = (bg: string, pat: string): ObiagePatternState => {
+      const pt = pool[randomInt(0, pool.length - 1)];
+      return mkPat(pt, bg, pat, pt === 'dot' ? randomInt(3, 7) : randomInt(3, 12), randomInt(4, 14), dirs[randomInt(0, 2)], randomInt(0, 1) === 0 ? 'staggered' : 'grid');
     };
-
-    const nextA = makeRandomBlock(picked[0], picked[1]);
-    const nextC = makeRandomBlock(picked[2], picked[3]);
-    const nextB = makeRandomBlock(picked[4], picked[5]);
-
-    setTricolorBlocks({ sideA: nextA, center: nextC, sideB: nextB });
-    setOpenPaletteFor(null);
-    setSubmitResult(null);
+    setTricolorBlocks({ sideA: mk(h[0], h[1]), center: mk(h[2], h[3]), sideB: mk(h[4], h[5]) });
+    setOpenPaletteFor(null); setSubmitResult(null);
   };
-
-  const handleApplyTricolorPreset = (preset: TricolorPreset) => {
-    setMode('tricolor');
-    setTricolorBlocks({
-      sideA: { ...preset.blocks.sideA },
-      center: { ...preset.blocks.center },
-      sideB: { ...preset.blocks.sideB },
-    });
-    setTitle(preset.suggestedTitle);
-    setOpenPaletteFor(null);
-    setColorQuery('');
-    setSubmitResult(null);
-    setSubmitError(null);
-  };
-
-  const handleApplySinglePreset = (preset: SinglePreset) => {
-    setMode('single');
-    setSinglePattern({ ...preset.pattern });
-    setTitle(preset.suggestedTitle);
-    setOpenPaletteFor(null);
-    setColorQuery('');
-    setSubmitResult(null);
-    setSubmitError(null);
-  };
-
-  const handleUpdateCorner = useCallback(
-    (
-      groupId: ObiageLayerGroupId,
-      key: QuadCornerKey,
-      nextPt: [number, number]
-    ) => {
-      setGroups((prev) =>
-        prev.map((group) =>
-          group.id === groupId
-            ? { ...group, quad: withQuadCorner(group.quad, key, nextPt) }
-            : group
-        )
-      );
-    },
-    []
-  );
-
-  const handleUpdateGroupField = useCallback(
-    (
-      id: ObiageLayerGroupId,
-      field:
-        | 'widthMm'
-        | 'lengthMm'
-        | 'scale'
-        | 'texRot'
-        | 'shiftX'
-        | 'shiftY'
-        | 'segments'
-        | 'flatRot',
-      value: number
-    ) => {
-      setGroups((prev) =>
-        prev.map((group) => {
-          if (group.id !== id) return group;
-          if (field === 'widthMm') return { ...group, widthMm: value };
-          if (field === 'lengthMm') return { ...group, lengthMm: value };
-          if (field === 'scale') return { ...group, scale: value };
-          if (field === 'texRot') return { ...group, texRot: value };
-          if (field === 'shiftX') return { ...group, shiftX: value };
-          if (field === 'shiftY') return { ...group, shiftY: value };
-          if (field === 'segments') return { ...group, segments: value };
-          return { ...group, flatRot: value };
-        })
-      );
-    },
-    []
-  );
-
+  const handleUpdateCorner = useCallback((id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => {
+    setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, quad: withQuadCorner(g.quad, key, pt) } : g)));
+  }, []);
+  const handleUpdateGroupField = useCallback((id: ObiageLayerGroupId, field: GroupFieldKey, value: number) => {
+    setGroups((prev) => prev.map((g) => (g.id === id ? { ...g, [field]: value } : g)));
+  }, []);
   const handleApplyTestStripe = () => {
     setPerspEnabled(true);
-    const testStripe: ObiagePatternState = {
-      patternType: 'stripe',
-      stripeDir: 'vertical',
-      dotLayout: 'staggered',
-      bgColor: '#f3f3f2',
-      patternColor: '#17161a',
-      primaryMm: 3,
-      secondaryMm: 5,
-    };
-    if (mode === 'single') {
-      setSinglePattern(testStripe);
-    } else {
-      setTricolorBlocks({
-        sideA: { ...testStripe, patternColor: '#b94047' },
-        center: { ...testStripe },
-        sideB: { ...testStripe, patternColor: '#223a70' },
-      });
-    }
+    const s = mkPat('stripe', '#f3f3f2', '#17161a', 3, 5, 'vertical');
+    if (mode === 'single') setSinglePattern(s);
+    else setTricolorBlocks({ sideA: { ...s, patternColor: '#b94047' }, center: s, sideB: { ...s, patternColor: '#223a70' } });
     setOpenPaletteFor(null);
   };
-
   const handleCopyGroupCode = async () => {
-    const code = formatGroupsAsCode(groups, backDesatPct);
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopyGroupFeedback('copied');
-    } catch {
-      setCopyGroupFeedback('error');
-    }
-
-    if (groupCopyTimerRef.current !== null) {
-      window.clearTimeout(groupCopyTimerRef.current);
-    }
-    groupCopyTimerRef.current = window.setTimeout(() => {
-      setCopyGroupFeedback('idle');
-    }, 2500);
+    try { await navigator.clipboard.writeText(formatGroupsAsCode(groups, backDesatPct)); setCopyGroupFeedback('copied'); }
+    catch { setCopyGroupFeedback('error'); }
+    if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
+    groupCopyTimerRef.current = window.setTimeout(() => setCopyGroupFeedback('idle'), 2500);
   };
-
-  const handleResetGroups = () => {
-    setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS));
-    setBackDesatPct(INITIAL_BACK_DESAT_PCT);
-  };
-
-  const handleToggleAdjust = () => {
-    setShowAdjustPanel((prev) => {
-      const next = !prev;
-      if (!next) setIsolateActive(false);
-      return next;
-    });
-  };
-
-  const handleFocusGroup = (id: ObiageLayerGroupId) => {
-    setActiveGroupId(id);
-    setShowAdjustPanel(true);
-  };
-
-  const handleRegenerateId = () => {
-    setSerialNumber(createSerialId());
-    setSubmitResult(null);
-    setSubmitError(null);
-  };
-
   const handleCopySpec = async () => {
-    const text = [
-      'ID: ' + (serialNumber || 'IRO-OBG'),
-      '品名: ' + trimmedTitle,
-      fullSpecSummary,
-    ].join('\n');
-
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyFeedback('copied');
-    } catch {
-      setCopyFeedback('error');
-    }
-
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
-    copyTimerRef.current = window.setTimeout(() => {
-      setCopyFeedback('idle');
-    }, 2500);
+    try { await navigator.clipboard.writeText('ID: ' + (serialNumber || 'IRO-OBG') + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary); setCopyFeedback('copied'); }
+    catch { setCopyFeedback('error'); }
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopyFeedback('idle'), 2500);
   };
-
   const handleDownloadPng = async () => {
-    setIsExporting(true);
-    setSubmitError(null);
+    setIsExporting(true); setSubmitError(null);
     try {
-      const dataUrl = await renderObiageCompositePngDataUrl({
-        layers: renderLayers,
-        groups,
-        shadingOpacity,
-        backDesatPct,
-        perspEnabled,
-      });
-      const link = document.createElement('a');
-      link.href = dataUrl;
-      link.download =
-        (serialNumber || 'IRO-OBG') +
-        '_' +
-        (mode === 'tricolor' ? 'tricolor' : 'obiage') +
-        '.png';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : '画像の保存に失敗しました。';
-      setSubmitError(message);
-    } finally {
-      setIsExporting(false);
-    }
+      const url = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled });
+      const a = document.createElement('a');
+      a.href = url; a.download = (serialNumber || 'IRO-OBG') + '_' + (mode === 'tricolor' ? 'tricolor' : 'obiage') + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e: unknown) { setSubmitError(e instanceof Error ? e.message : '画像の保存に失敗しました。'); }
+    finally { setIsExporting(false); }
   };
-
   const handleSubmitOrder = async () => {
-    setIsSubmitting(true);
-    setSubmitError(null);
-    setSubmitResult(null);
-
+    setIsSubmitting(true); setSubmitError(null); setSubmitResult(null);
     try {
-      const currentId = serialNumber || createSerialId();
-      if (!serialNumber) {
-        setSerialNumber(currentId);
-      }
-
-      const imageUrl = await renderObiageCompositePngDataUrl({
-        layers: renderLayers,
-        groups,
-        shadingOpacity,
-        backDesatPct,
-        perspEnabled,
-      });
-
-      const result = await processMakeshopOrder({
-        title: trimmedTitle,
-        serialNumber: currentId,
-        imageUrl,
-        itemType: 'obiage',
-        creationMode: 'geometric',
-        specSummary: fullSpecSummary,
-      });
-
-      if (!result.success) {
-        throw new Error(result.message || 'データ送信に失敗しました。');
-      }
-
-      setSubmitResult({
-        message:
-          result.message ||
-          '工房へのデータ送信が完了しました。仕様テキストはクリップボードにもコピーされています。',
-        redirectUrl: result.redirectUrl,
-      });
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : 'データ送信処理に失敗しました。時間をおいてもう一度お試しください。';
-      setSubmitError(message);
-    } finally {
-      setIsSubmitting(false);
-    }
+      const id = serialNumber || createSerialId();
+      if (!serialNumber) setSerialNumber(id);
+      const imageUrl = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled });
+      const res = await processMakeshopOrder({ title: trimmedTitle, serialNumber: id, imageUrl, itemType: 'obiage', creationMode: 'geometric', specSummary: fullSpecSummary });
+      if (!res.success) throw new Error(res.message || 'データ送信に失敗しました。');
+      setSubmitResult({ message: res.message || '工房へのデータ送信が完了しました。仕様テキストはクリップボードにもコピーされています。', redirectUrl: res.redirectUrl });
+    } catch (e: unknown) { setSubmitError(e instanceof Error ? e.message : 'データ送信処理に失敗しました。'); }
+    finally { setIsSubmitting(false); }
   };
 
-  const activeEditorState =
-    mode === 'single' ? singlePattern : tricolorBlocks[activeZone];
-  const activeEditorOutput =
-    mode === 'single' ? singleOutput : tricolorOutputs[activeZone];
-  const activeZoneInfo =
-    ZONE_META.find((z) => z.id === activeZone) ?? ZONE_META[0];
-  const activeIsolateGroupId =
-    showAdjustPanel && isolateActive ? activeGroupId : null;
-
+  const activeEditorState = mode === 'single' ? singlePattern : tricolorBlocks[activeZone];
+  const activeEditorOutput = mode === 'single' ? singleOutput : tricolorOutputs[activeZone];
+  const activeZoneInfo = ZONE_META.find((z) => z.id === activeZone) ?? ZONE_META[0];
   const editorSectionOffset = mode === 'tricolor' ? 2 : 1;
-  const orderSectionNum =
-    activeEditorState.patternType === 'plain'
-      ? editorSectionOffset + 2
-      : editorSectionOffset + 3;
+  const orderSectionNum = activeEditorState.patternType === 'plain' ? editorSectionOffset + 2 : editorSectionOffset + 3;
 
   return (
     <div className="min-h-screen bg-[#fafafa] text-neutral-900 flex flex-col">
       <LabHeader subtitle="帯揚げ（単体・トリコロール）× 伝統色114色 × 幾何学6柄" />
 
       <main className="flex-1 w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-7 flex flex-col lg:flex-row lg:gap-8 xl:gap-10 items-start">
-        {/* 左側：純白プレビュー標本ステージ */}
         <div className="w-full lg:w-[56%] shrink-0 lg:sticky lg:top-20 z-30 flex flex-col gap-2.5">
           <div className="bg-white border border-neutral-200 overflow-hidden animate-fade-in">
-            <div className="px-4 py-2.5 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2 bg-white">
+            <div className="px-4 py-2.5 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2.5">
-                <span className="px-2.5 py-1 text-[11px] font-medium tracking-[0.08em] bg-neutral-950 text-white">
-                  {mode === 'tricolor' ? 'トリコロール帯揚げ' : '帯揚げ'}
-                </span>
-                <span className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
-                  {mode === 'tricolor'
-                    ? '3-WAY / 35 : 102 : 35'
-                    : 'SINGLE / ' + singleOutput.patternLabel}
-                </span>
+                <span className="px-2.5 py-1 text-[11px] font-medium tracking-[0.08em] bg-neutral-950 text-white">{mode === 'tricolor' ? 'トリコロール帯揚げ' : '帯揚げ'}</span>
+                <span className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">{mode === 'tricolor' ? '3-WAY / 35 : 102 : 35' : 'SINGLE / ' + singleOutput.patternLabel}</span>
               </div>
-
               <div className="flex items-center gap-2">
-                <span className="hidden sm:inline font-mono text-[9.5px] tracking-[0.12em] text-neutral-400">
-                  SHADING
-                </span>
+                <span className="hidden sm:inline font-mono text-[9.5px] tracking-[0.12em] text-neutral-400">SHADING</span>
                 <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200">
-                  {(
-                    [
-                      { id: 'none', label: 'なし' },
-                      { id: 'weak', label: '弱' },
-                      { id: 'strong', label: '強' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setShadingMode(opt.id)}
-                      className={
-                        'px-2.5 py-0.5 text-[10.5px] tracking-[0.04em] transition-colors ' +
-                        (shadingMode === opt.id
-                          ? 'bg-neutral-950 text-white font-medium'
-                          : 'text-neutral-600 hover:text-neutral-950')
-                      }
-                    >
-                      {opt.label}
-                    </button>
+                  {([{ id: 'none', label: 'なし' }, { id: 'weak', label: '弱' }, { id: 'strong', label: '強' }] as const).map((o) => (
+                    <button key={o.id} type="button" onClick={() => setShadingMode(o.id)} className={'px-2.5 py-0.5 text-[10.5px] ' + (shadingMode === o.id ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600 hover:text-neutral-950')}>{o.label}</button>
                   ))}
                 </div>
               </div>
@@ -3884,287 +1383,220 @@ export default function ObiagePage() {
 
             <div className="px-4 py-2 border-b border-neutral-200 bg-neutral-50/60 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <span className="font-mono text-[10px] tracking-[0.12em] text-neutral-500 tabular-nums">
-                  {serialNumber || 'SPECIMEN'}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleRegenerateId}
-                  className="font-mono text-[9.5px] tracking-[0.1em] text-neutral-400 hover:text-neutral-950 underline underline-offset-2 transition-colors"
-                >
-                  REISSUE
-                </button>
+                <span className="font-mono text-[10px] tracking-[0.12em] text-neutral-500 tabular-nums">{serialNumber || 'SPECIMEN'}</span>
+                <button type="button" onClick={() => { setSerialNumber(createSerialId()); setSubmitResult(null); setSubmitError(null); }} className="font-mono text-[9.5px] text-neutral-400 hover:text-neutral-950 underline underline-offset-2">REISSUE</button>
               </div>
-
               <div className="flex items-center gap-3">
                 <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200">
-                  <button
-                    type="button"
-                    onClick={() => setPerspEnabled(true)}
-                    className={
-                      'px-2 py-0.5 text-[10px] transition-colors ' +
-                      (perspEnabled
-                        ? 'bg-neutral-950 text-white font-medium'
-                        : 'text-neutral-600 hover:text-neutral-950')
-                    }
-                  >
-                    4点パース
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPerspEnabled(false)}
-                    className={
-                      'px-2 py-0.5 text-[10px] transition-colors ' +
-                      (!perspEnabled
-                        ? 'bg-neutral-950 text-white font-medium'
-                        : 'text-neutral-600 hover:text-neutral-950')
-                    }
-                  >
-                    平面
-                  </button>
+                  <button type="button" onClick={() => setPerspEnabled(true)} className={'px-2 py-0.5 text-[10px] ' + (perspEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>4点パース</button>
+                  <button type="button" onClick={() => setPerspEnabled(false)} className={'px-2 py-0.5 text-[10px] ' + (!perspEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>平面</button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsZoomModalOpen(true)}
-                  className="shrink-0 font-mono text-[10px] tracking-[0.14em] text-neutral-500 hover:text-neutral-950 transition-colors flex items-center gap-1 py-0.5"
-                  title="拡大プレビュー"
-                >
-                  <svg
-                    viewBox="0 0 16 16"
-                    width="12"
-                    height="12"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    aria-hidden="true"
-                  >
-                    <path d="M9.5 2.5h4v4" />
-                    <path d="M13.5 2.5l-4 4" />
-                    <path d="M6.5 13.5h-4v-4" />
-                    <path d="M2.5 13.5l4-4" />
-                  </svg>
-                  <span className="hidden sm:inline">ZOOM</span>
-                </button>
+                <button type="button" onClick={() => setIsZoomModalOpen(true)} className="font-mono text-[10px] tracking-[0.14em] text-neutral-500 hover:text-neutral-950">ZOOM</button>
               </div>
             </div>
 
             <div className="bg-white relative flex flex-col items-center justify-center px-5 py-8 sm:px-12 sm:py-11 min-h-[360px] sm:min-h-[460px]">
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-3.5 left-3.5 h-3 w-3 border-t border-l border-neutral-300"
+              <ObiagePreviewStage
+                layers={renderLayers} groups={groups} maskImages={maskImages} tileCanvases={tileCanvases}
+                shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
+                isolateGroupId={showAdjustPanel && isolateActive ? activeGroupId : null}
+                showMeshOverlay={showAdjustPanel && perspEnabled}
+                activeGroupId={activeGroupId} onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
+                maxWidthClass="max-w-[460px]" maxRenderSize={900} onImageError={markImageFailed}
               />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-3.5 right-3.5 h-3 w-3 border-t border-r border-neutral-300"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-3.5 left-3.5 h-3 w-3 border-b border-l border-neutral-300"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute bottom-3.5 right-3.5 h-3 w-3 border-b border-r border-neutral-300"
-              />
-
-              <div className="w-full flex flex-col items-center animate-fade-in">
-                <ObiagePreviewStage
-                  layers={renderLayers}
-                  groups={groups}
-                  maskImages={maskImages}
-                  tileCanvases={tileCanvases}
-                  shadingOpacity={shadingOpacity}
-                  backDesatPct={backDesatPct}
-                  perspEnabled={perspEnabled}
-                  isolateGroupId={activeIsolateGroupId}
-                  showMeshOverlay={showAdjustPanel && perspEnabled}
-                  activeGroupId={activeGroupId}
-                  onSelectGroup={setActiveGroupId}
-                  onUpdateCorner={handleUpdateCorner}
-                  maxWidthClass="max-w-[460px]"
-                  maxRenderSize={900}
-                  onImageError={markImageFailed}
-                />
-              </div>
-
               {missingImages.length > 0 && (
-                <div className="mt-4 w-full max-w-[460px] border border-red-200 bg-white px-3 py-2 text-[11px] leading-relaxed text-red-700">
-                  次の画像ファイルが読み込めませんでした：
-                  {missingImages.join(', ')}。public/ 直下に小文字 .png
-                  で配置されているかご確認ください。
+                <div className="mt-4 w-full max-w-[460px] border border-red-200 bg-white px-3 py-2 text-[11px] text-red-700">
+                  次の画像ファイルが読み込めませんでした：{missingImages.join(', ')}（public/ 直下・小文字 .png を確認）
                 </div>
               )}
             </div>
 
-            {/* 3グループ選択ストリップ */}
             <div className="grid grid-cols-3 divide-x divide-neutral-200 border-t border-neutral-200 bg-neutral-50/40">
-              {groups.map((group) => {
-                const active = showAdjustPanel && activeGroupId === group.id;
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    onClick={() => handleFocusGroup(group.id)}
-                    className={
-                      'px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors ' +
-                      (active ? 'bg-white' : 'hover:bg-white/70')
-                    }
-                  >
-                    <div className="min-w-0 leading-tight">
-                      <div className="font-mono text-[8.5px] tracking-[0.1em] text-neutral-400">
-                        {group.id === 'back'
-                          ? 'BACK -' + String(Math.round(backDesatPct)) + '%'
-                          : group.id === 'right'
-                            ? 'RIGHT QUAD'
-                            : 'LEFT QUAD'}
-                      </div>
-                      <div className="truncate text-[11px] font-medium text-neutral-900 mt-0.5">
-                        {group.shortLabel}
-                      </div>
-                    </div>
-                    <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums shrink-0">
-                      {String(Math.round(group.widthMm))}×
-                      {String(Math.round(group.lengthMm))}
-                    </span>
-                  </button>
-                );
-              })}
+              {groups.map((g) => (
+                <button key={g.id} type="button" onClick={() => { setActiveGroupId(g.id); setShowAdjustPanel(true); }} className={'px-3.5 py-2.5 flex items-center justify-between gap-2 text-left ' + (showAdjustPanel && activeGroupId === g.id ? 'bg-white' : 'hover:bg-white/70')}>
+                  <div className="min-w-0 leading-tight">
+                    <div className="font-mono text-[8.5px] text-neutral-400">{g.id === 'back' ? 'BACK -' + Math.round(backDesatPct) + '%' : g.id === 'right' ? 'RIGHT QUAD' : 'LEFT QUAD'}</div>
+                    <div className="truncate text-[11px] font-medium text-neutral-900 mt-0.5">{g.shortLabel}</div>
+                  </div>
+                  <span className="font-mono text-[9.5px] text-neutral-500 tabular-nums shrink-0">{Math.round(g.widthMm)}×{Math.round(g.lengthMm)}</span>
+                </button>
+              ))}
             </div>
 
             <div className="border-t border-neutral-200 bg-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono text-[9.5px] tracking-[0.1em] text-neutral-400 tabular-nums">
-                {mode === 'tricolor'
-                  ? '5 LAYERS / 35:102:35 cm'
-                  : '3 LAYERS / ' +
-                    (perspEnabled ? 'PERSP MESH' : 'FLAT MASK')}
-              </span>
-              <button
-                type="button"
-                onClick={handleDownloadPng}
-                disabled={isExporting || missingImages.length > 0}
-                className="px-2.5 py-1 text-[10.5px] border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-950 hover:text-neutral-950 transition-colors disabled:opacity-40"
-              >
-                {isExporting ? '作成中...' : 'PNG保存'}
-              </button>
+              <span className="font-mono text-[9.5px] text-neutral-400 tabular-nums">{mode === 'tricolor' ? '5 LAYERS / 35:102:35 cm' : '3 LAYERS / ' + (perspEnabled ? 'PERSP MESH' : 'FLAT MASK')}</span>
+              <button type="button" onClick={handleDownloadPng} disabled={isExporting || missingImages.length > 0} className="px-2.5 py-1 text-[10.5px] border border-neutral-300 bg-white hover:border-neutral-950 disabled:opacity-40">{isExporting ? '作成中...' : 'PNG保存'}</button>
             </div>
           </div>
 
-          {mode === 'tricolor' && (
-            <TricolorDiagramCard
-              blocks={tricolorBlocks}
-              outputs={tricolorOutputs}
-              activeZone={activeZone}
-              onSelectZone={handleSelectZone}
-              onRotate={handleRotateBlocks}
-            />
-          )}
+          {mode === 'tricolor' && <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={activeZone} onSelectZone={(z) => { setActiveZone(z); setOpenPaletteFor(null); setColorQuery(''); }} onRotate={handleRotateBlocks} />}
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-3">
-              <span className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
-                {perspEnabled ? 'HOMOGRAPHY / 3 QUADS' : 'FLAT MODE'}
-              </span>
-              <button
-                type="button"
-                onClick={handleToggleAdjust}
-                className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-500 hover:text-neutral-950 transition-colors underline underline-offset-2"
-              >
+              <span className="font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">{perspEnabled ? 'HOMOGRAPHY / 3 QUADS' : 'FLAT MODE'}</span>
+              <button type="button" onClick={() => setShowAdjustPanel((p) => { if (p) setIsolateActive(false); return !p; })} className="font-mono text-[9.5px] text-neutral-500 hover:text-neutral-950 underline underline-offset-2">
                 {showAdjustPanel ? 'CLOSE ADJUST ×' : 'MESH ADJUST'}
               </button>
             </div>
             <div className="flex items-center gap-3 text-[10.5px] text-neutral-500">
-              <Link
-                href="/"
-                className="hover:text-neutral-950 underline underline-offset-2 transition-colors"
-              >
-                帯 →
-              </Link>
-              <Link
-                href="/kimono"
-                className="hover:text-neutral-950 underline underline-offset-2 transition-colors"
-              >
-                着物 →
-              </Link>
-              <Link
-                href="/zori"
-                className="hover:text-neutral-950 underline underline-offset-2 transition-colors"
-              >
-                草履 →
-              </Link>
-              <Link
-                href="/haneri"
-                className="hover:text-neutral-950 underline underline-offset-2 transition-colors"
-              >
-                半襟 →
-              </Link>
+              <Link href="/" className="hover:text-neutral-950 underline underline-offset-2">帯 →</Link>
+              <Link href="/kimono" className="hover:text-neutral-950 underline underline-offset-2">着物 →</Link>
+              <Link href="/zori" className="hover:text-neutral-950 underline underline-offset-2">草履 →</Link>
+              <Link href="/haneri" className="hover:text-neutral-950 underline underline-offset-2">半襟 →</Link>
             </div>
           </div>
 
           {showAdjustPanel && (
             <ObiageMeshAdjustPanel
-              groups={groups}
-              backDesatPct={backDesatPct}
-              activeGroupId={activeGroupId}
-              isolateActive={isolateActive}
-              copyGroupFeedback={copyGroupFeedback}
-              onSelectGroup={setActiveGroupId}
-              onToggleIsolate={() => setIsolateActive((prev) => !prev)}
-              onApplyTestStripe={handleApplyTestStripe}
-              onUpdateCorner={handleUpdateCorner}
-              onUpdateField={handleUpdateGroupField}
-              onUpdateBackDesat={setBackDesatPct}
+              groups={groups} backDesatPct={backDesatPct} activeGroupId={activeGroupId}
+              isolateActive={isolateActive} copyGroupFeedback={copyGroupFeedback}
+              onSelectGroup={setActiveGroupId} onToggleIsolate={() => setIsolateActive((p) => !p)}
+              onApplyTestStripe={handleApplyTestStripe} onUpdateCorner={handleUpdateCorner}
+              onUpdateField={handleUpdateGroupField} onUpdateBackDesat={setBackDesatPct}
               onCopyCode={handleCopyGroupCode}
-              onReset={handleResetGroups}
+              onReset={() => { setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS)); setBackDesatPct(INITIAL_BACK_DESAT_PCT); }}
             />
           )}
         </div>
 
-        {/* 右側：フラット操作パネル */}
         <div className="w-full lg:w-[44%] flex flex-col gap-3 mt-5 lg:mt-0">
           <div className="bg-white border border-neutral-200 p-0.5 flex">
-            <button
-              type="button"
-              onClick={() => handleSwitchMode('tricolor')}
-              className={
-                'flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ' +
-                (mode === 'tricolor'
-                  ? 'bg-neutral-950 text-white font-medium'
-                  : 'text-neutral-500 hover:text-neutral-950')
-              }
-            >
-              <span className="font-mono text-[9.5px] opacity-60">A</span>
-              <span>トリコロール（3面）</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchMode('single')}
-              className={
-                'flex-1 py-2.5 text-[11.5px] tracking-[0.06em] transition-colors flex items-center justify-center gap-1.5 ' +
-                (mode === 'single'
-                  ? 'bg-neutral-950 text-white font-medium'
-                  : 'text-neutral-500 hover:text-neutral-950')
-              }
-            >
-              <span className="font-mono text-[9.5px] opacity-60">B</span>
-              <span>単体（無地・柄）</span>
-            </button>
+            <button type="button" onClick={() => { setMode('tricolor'); setOpenPaletteFor(null); setColorQuery(''); }} className={'flex-1 py-2.5 text-[11.5px] ' + (mode === 'tricolor' ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-500 hover:text-neutral-950')}>A トリコロール（3面）</button>
+            <button type="button" onClick={() => { setMode('single'); setOpenPaletteFor(null); setColorQuery(''); }} className={'flex-1 py-2.5 text-[11.5px] ' + (mode === 'single' ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-500 hover:text-neutral-950')}>B 単体（無地・柄）</button>
           </div>
 
           <div className="bg-white border border-neutral-200 px-4 py-3.5 space-y-2.5">
-            <div className="flex items-baseline justify-between">
-              <span className="text-[10.5px] font-medium tracking-[0.08em] text-neutral-700">
-                おすすめ{mode === 'tricolor' ? 'トリコロール' : '配色'}
-              </span>
-              <span className="font-mono text-[9px] tracking-[0.16em] text-neutral-400">
-                PRESETS
-              </span>
+            <div className="flex justify-between items-baseline">
+              <span className="text-[10.5px] font-medium text-neutral-700">おすすめ{mode === 'tricolor' ? 'トリコロール' : '配色'}</span>
+              <span className="font-mono text-[9px] text-neutral-400">PRESETS</span>
             </div>
+            <div className="flex flex-wrap gap-1.5">
+              {mode === 'tricolor' ? TRICOLOR_PRESETS.map((pr) => (
+                <button key={pr.id} type="button" onClick={() => { setMode('tricolor'); setTricolorBlocks({ sideA: { ...pr.blocks.sideA }, center: { ...pr.blocks.center }, sideB: { ...pr.blocks.sideB } }); setTitle(pr.suggestedTitle); setOpenPaletteFor(null); setSubmitResult(null); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
+                  <span className="flex shrink-0 border border-black/15">
+                    <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.blocks.sideA.bgColor }} />
+                    <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.blocks.center.bgColor }} />
+                    <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.blocks.sideB.bgColor }} />
+                  </span>
+                  <span>{pr.label}</span>
+                </button>
+              )) : SINGLE_PRESETS.map((pr) => (
+                <button key={pr.id} type="button" onClick={() => { setMode('single'); setSinglePattern({ ...pr.pattern }); setTitle(pr.suggestedTitle); setOpenPaletteFor(null); setSubmitResult(null); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
+                  <span className="flex shrink-0 border border-black/15">
+                    <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.pattern.bgColor }} />
+                    {pr.pattern.patternType !== 'plain' && <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.pattern.patternColor }} />}
+                  </span>
+                  <span>{pr.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
-            {mode === 'tricolor' ? (
-              <div className="flex flex-wrap gap-1.5">
-                {TRICOLOR_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleApplyTricolorPreset(preset)}
-                    className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.
+          <div className="bg-white border border-neutral-200 divide-y divide-neutral-200 text-left">
+            {mode === 'tricolor' && (
+              <section className="p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap justify-between items-baseline gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[10px] text-neutral-400">01</span>
+                    <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">編集する面を選ぶ</h2>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button type="button" onClick={handleRotateBlocks} className="font-mono text-[9.5px] border border-neutral-200 px-2 py-0.5 text-neutral-600 hover:border-neutral-950">⇄ ROTATE</button>
+                    <button type="button" onClick={handleShuffleColors} className="font-mono text-[9.5px] border border-neutral-200 px-2 py-0.5 text-neutral-600 hover:border-neutral-950">色シャッフル</button>
+                    <button type="button" onClick={handleShuffleAll} className="font-mono text-[9.5px] border border-neutral-950 bg-neutral-950 px-2 py-0.5 text-white hover:bg-neutral-800">SHUFFLE</button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {ZONE_META.map((z) => {
+                    const st = tricolorBlocks[z.id];
+                    const out = tricolorOutputs[z.id];
+                    return (
+                      <button key={z.id} type="button" onClick={() => { setActiveZone(z.id); setOpenPaletteFor(null); setColorQuery(''); }} className={'flex flex-col border text-left overflow-hidden ' + (activeZone === z.id ? 'border-neutral-950 ring-1 ring-neutral-950' : 'border-neutral-200 hover:border-neutral-400')}>
+                        <div className="h-9 w-full border-b border-neutral-200/80" style={buildMiniStripStyle(st.patternType, out, 0.55)} />
+                        <div className="px-2 py-2 bg-white space-y-0.5">
+                          <div className="flex justify-between items-baseline"><span className="text-[11px] font-medium">{z.shortLabel}</span><span className="font-mono text-[8.5px] text-neutral-400">{OBIAGE_ZONE_CM[z.id]}cm</span></div>
+                          <div className="text-[9.5px] text-neutral-500 truncate">{out.patternLabel}・{formatColorShort(st.bgColor)}</div>
+                          <div className="font-mono text-[8px] text-neutral-400 truncate">{z.partNote}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <ObiagePatternEditor
+              state={activeEditorState} output={activeEditorOutput} sectionOffset={editorSectionOffset}
+              headingPrefix={mode === 'tricolor' ? '【' + activeZoneInfo.shortLabel + '】' : ''}
+              openPaletteFor={openPaletteFor} colorQuery={colorQuery}
+              onSetOpenPaletteFor={setOpenPaletteFor} onColorQueryChange={setColorQuery}
+              onUpdateState={handleUpdateEditorState}
+            />
+
+            <section className="p-5 sm:p-6 space-y-4 bg-neutral-50/40">
+              <div className="flex justify-between items-baseline">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[10px] text-neutral-400">{String(orderSectionNum).padStart(2, '0')}</span>
+                  <h2 className="text-[11px] font-medium tracking-[0.12em] text-neutral-900">名づける・お仕立て</h2>
+                </div>
+                {serialNumber && <span className="font-mono text-[10px] text-neutral-400 tabular-nums">{serialNumber}</span>}
+              </div>
+              <div>
+                <label htmlFor="obiage-title" className="block font-mono text-[9.5px] text-neutral-400 mb-1.5">NAME / この配色の名前</label>
+                <input id="obiage-title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="例：夕暮れソーダ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
+              </div>
+              <div>
+                <label htmlFor="obiage-memo" className="block font-mono text-[9.5px] text-neutral-400 mb-1.5">NOTE / ご希望メモ（任意）</label>
+                <textarea id="obiage-memo" rows={2} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="切り替え比率や柄出しのご要望があればご記入ください" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[12px] focus:border-neutral-950 focus:outline-none" />
+              </div>
+              {submitError && <div className="border border-red-200 bg-white px-3 py-2 text-[11px] text-red-700">{submitError}</div>}
+              {submitResult && (
+                <div className="border border-neutral-300 bg-white p-3.5 text-[11.5px] space-y-2.5">
+                  <p>{submitResult.message}</p>
+                  {submitResult.redirectUrl && <a href={submitResult.redirectUrl} className="inline-block bg-neutral-950 px-3.5 py-1.5 text-[11px] text-white hover:bg-neutral-800">注文画面へ進む →</a>}
+                </div>
+              )}
+              <div className="space-y-2.5 pt-1">
+                <button type="button" onClick={handleSubmitOrder} disabled={isSubmitting || missingImages.length > 0} className="w-full bg-neutral-950 py-3.5 px-4 text-center text-white hover:bg-neutral-800 disabled:opacity-50">
+                  <span className="block text-[13px] font-medium tracking-[0.1em]">{isSubmitting ? 'デザインデータを送信中...' : 'この帯揚げで注文へ進む →'}</span>
+                  <span className="mt-0.5 block text-[10px] text-neutral-400">工房へデータを送信して確認・注文画面へ</span>
+                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={handleCopySpec} className="border border-neutral-300 bg-white py-2.5 text-[11px] hover:border-neutral-950">{copyFeedback === 'copied' ? 'コピー完了' : copyFeedback === 'error' ? 'コピー失敗' : '仕様をコピー'}</button>
+                  <button type="button" onClick={handleDownloadPng} disabled={isExporting || missingImages.length > 0} className="border border-neutral-300 bg-white py-2.5 text-[11px] hover:border-neutral-950 disabled:opacity-40">{isExporting ? '作成中...' : 'PNG画像を保存'}</button>
+                </div>
+              </div>
+              <p className="text-[10px] text-neutral-400">※画面上の色味はモニター環境により実物と異なって見える場合があります。</p>
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <footer className="border-t border-neutral-200 bg-white">
+        <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex justify-between font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
+          <span>IRO-LAB / 色の実験室</span><span>OBIAGE SPECIFICATION</span>
+        </div>
+      </footer>
+
+      {isZoomModalOpen && (
+        <div style={{ zIndex: 99999 }} className="fixed inset-0 bg-white/95 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8" onClick={() => setIsZoomModalOpen(false)}>
+          <div className="relative w-full max-w-[680px] bg-white border border-neutral-200 p-5 sm:p-8 flex flex-col items-center" onClick={(e) => e.stopPropagation()}>
+            <div className="w-full flex justify-between items-center mb-4 pb-3 border-b border-neutral-200">
+              <span className="text-xs font-medium text-neutral-950">ZOOM VIEW / {trimmedTitle}</span>
+              <button type="button" onClick={() => setIsZoomModalOpen(false)} className="font-mono text-[11px] text-neutral-500 hover:text-neutral-950">CLOSE ×</button>
+            </div>
+            <div className="w-full max-w-[560px] aspect-square bg-white relative overflow-hidden">
+              <ObiagePreviewStage
+                layers={renderLayers} groups={groups} maskImages={maskImages} tileCanvases={tileCanvases}
+                shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
+                isolateGroupId={null} showMeshOverlay={false} activeGroupId={activeGroupId}
+                onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
+                maxWidthClass="max-w-full" maxRenderSize={1100} onImageError={markImageFailed}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
