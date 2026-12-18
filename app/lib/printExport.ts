@@ -115,6 +115,30 @@ export function getPrintDimensions(
   };
 }
 
+export function generateHoundstoothSvg(params: {
+  blockSize: number;
+  bgColor: string;
+  patternColor: string;
+}): string {
+  // 100×100座標系で濃淡50%・シームレスのクラシック千鳥格子（1リピート＝blockSize×2 mm）
+  // 縮小ラスタライズによるボヤけを防ぐため出力サイズは 200〜400px に固定
+  const px = Math.max(200, Math.min(400, Math.round(params.blockSize * 4)));
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+    String(px) +
+    '" height="' +
+    String(px) +
+    '" viewBox="0 0 100 100">' +
+    '<rect width="100" height="100" fill="' +
+    params.bgColor +
+    '"/>' +
+    '<path fill="' +
+    params.patternColor +
+    '" d="M0 0H75L50 25V50L0 100V75L25 50H0ZM100 0V25L75 50H50ZM50 75V100H25Z"/>' +
+    '</svg>'
+  );
+}
+
 export function buildPatternTile(pattern: SharedPatternState): PatternTileInfo {
   const primaryMm = Math.max(1, pattern.primaryMm);
   const secondaryMm = Math.max(0, pattern.secondaryMm);
@@ -163,6 +187,13 @@ export function buildPatternTile(pattern: SharedPatternState): PatternTileInfo {
       checkColor: pattern.patternColor,
     });
     tileSizeMm = period;
+  } else if ((pattern.patternType as string) === 'houndstooth') {
+    svgString = generateHoundstoothSvg({
+      blockSize: primaryMm,
+      bgColor: pattern.bgColor,
+      patternColor: pattern.patternColor,
+    });
+    tileSizeMm = primaryMm * 2;
   } else {
     svgString = generateCheckerSvg({
       blockSize: primaryMm,
