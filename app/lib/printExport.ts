@@ -140,7 +140,7 @@ export function generateHoundstoothSvg(params: {
 }
 
 export function buildPatternTile(pattern: SharedPatternState): PatternTileInfo {
-  const primaryMm = Math.max(1, pattern.primaryMm);
+  const primaryMm = Math.max(0.5, pattern.primaryMm);
   const secondaryMm = Math.max(0, pattern.secondaryMm);
   const period = primaryMm + secondaryMm;
   let svgString = '';
@@ -187,7 +187,7 @@ export function buildPatternTile(pattern: SharedPatternState): PatternTileInfo {
       checkColor: pattern.patternColor,
     });
     tileSizeMm = period;
-  } else if ((pattern.patternType as string) === 'houndstooth') {
+  } else if (pattern.patternType === 'houndstooth') {
     svgString = generateHoundstoothSvg({
       blockSize: primaryMm,
       bgColor: pattern.bgColor,
@@ -203,10 +203,11 @@ export function buildPatternTile(pattern: SharedPatternState): PatternTileInfo {
     tileSizeMm = primaryMm * 2;
   }
 
-  const safeTileMm = Math.max(1, tileSizeMm);
+  const safeTileMm = Math.max(0.5, tileSizeMm);
   return {
     svgString,
-    svgDataUrl: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString),
+    svgDataUrl:
+      'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgString),
     tileSizeMm: safeTileMm,
   };
 }
@@ -331,7 +332,6 @@ async function injectPngDpiChunk(blob: Blob, dpi: number): Promise<Blob> {
     const src = new Uint8Array(srcBuf);
     if (src.length < 45) return blob;
 
-    // PNG シグネチャと先頭 IHDR チャンクの確認
     const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
     for (let i = 0; i < sig.length; i += 1) {
       if (src[i] !== sig[i]) return blob;
@@ -344,7 +344,6 @@ async function injectPngDpiChunk(blob: Blob, dpi: number): Promise<Blob> {
     ) {
       return blob;
     }
-    // すでに pHYs があれば二重付与しない
     if (
       src[37] === 0x70 &&
       src[38] === 0x48 &&
@@ -358,13 +357,13 @@ async function injectPngDpiChunk(blob: Blob, dpi: number): Promise<Blob> {
     const phys = new Uint8Array(21);
     const physView = new DataView(phys.buffer);
     physView.setUint32(0, 9, false);
-    phys[4] = 0x70; // p
-    phys[5] = 0x48; // H
-    phys[6] = 0x59; // Y
-    phys[7] = 0x73; // s
+    phys[4] = 0x70;
+    phys[5] = 0x48;
+    phys[6] = 0x59;
+    phys[7] = 0x73;
     physView.setUint32(8, ppm, false);
     physView.setUint32(12, ppm, false);
-    phys[16] = 1; // meter
+    phys[16] = 1;
     physView.setUint32(17, crc32(phys, 4, 13), false);
 
     const outBuf = new ArrayBuffer(src.length + 21);
