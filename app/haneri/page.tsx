@@ -6,7 +6,20 @@ import Link from 'next/link';
 import LabHeader from '../components/LabHeader';
 import { TRADITIONAL_COLORS } from '../lib/constants';
 import { getColorByHex, isLightColor } from '../lib/colors';
-import { processMakeshopOrder } from '../lib/orders/makeshop';
+import {
+  IRO_LAB_ITEM_SPECS,
+  buildFactoryPrintUrl,
+  generateDesignId,
+  getMakeshopProductBaseUrl,
+  resolveOrderBatchSchedule,
+  submitIroLabOrder,
+} from '../lib/orders/makeshop';
+import type { SubmitIroLabOrderResult } from '../lib/orders/makeshop';
+import {
+  buildConfirmSheetImage,
+  loadImageElement,
+} from '../lib/orders/confirmSheet';
+import type { ConfirmSheetSpecLine } from '../lib/orders/confirmSheet';
 import {
   isPatternSyncEnabled,
   loadRecentColors,
@@ -76,6 +89,10 @@ interface SpecTokenPayload {
   ym?: string;
 }
 
+// MakeShop 半襟商品ページ（環境変数 NEXT_PUBLIC_MAKESHOP_HANERI_URL 未設定時のフォールバック）
+const MAKESHOP_HANERI_FALLBACK_URL =
+  'https://store.gofukuyasan.com/view/item/000000007442';
+
 // page.tsx のため export は付けず、調整後にこの配列を上書きして確定する（?debug=1 で微調整可能）
 const INITIAL_HANERI_LAYERS: HaneriLayerSpec[] = [
   {
@@ -125,6 +142,7 @@ const QUICK_ROT_DEGREES: number[] = [-90, 0, 90, 180];
 // 落款プレートの仮見本表示（顧客画面プレビュー専用・未入力時の原稿出力には使わない）
 const SAMPLE_FORMAL_SERIAL = '202701-001';
 const SAMPLE_PROD_YEAR_MONTH = '2027.02';
+const STAMP_YM_QUICK_CHOICES = ['2027.02', '2027.04'] as const;
 
 // 左半分で極小（0.5mm＝1リピート1mm・遠目無地風）〜小千鳥（5.5mm）を細かく狙える非線形ステップ
 const HOUNDSTOOTH_MM_STEPS: readonly number[] = [
@@ -338,9 +356,6 @@ function findClosestHoundstoothIndex(mm: number): number {
 
 const cloneLayers = (layers: HaneriLayerSpec[]): HaneriLayerSpec[] =>
   layers.map((l) => ({ ...l }));
-
-const createSerialId = (): string =>
-  'IRO-HNR-' + String(Math.floor(1000 + Math.random() * 9000));
 
 const randomInt = (min: number, max: number): number =>
   Math.floor(min + Math.random() * (max - min + 1));
@@ -586,17 +601,6 @@ function buildHaneriPatternOutput(
   };
 }
 
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    if (src.slice(0, 5) !== 'data:') img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () =>
-      reject(new Error('画像の読み込みに失敗しました: ' + src));
-    img.src = src;
-  });
-}
-
 function pickMipCanvas(
   mips: HTMLCanvasElement[],
   targetTilePx: number
@@ -614,7 +618,7 @@ async function createPatternTileMips(
   patternOutput: HaneriPatternOutput,
   baseSize: number
 ): Promise<HTMLCanvasElement[]> {
-  const tileImg = await loadImage(patternOutput.svgDataUrl);
+  const tileImg = await loadImageElement(patternOutput.svgDataUrl);
   const base = document.createElement('canvas');
   base.width = baseSize;
   base.height = baseSize;
@@ -662,7 +666,7 @@ async function renderHaneriCompositePngDataUrl(params: {
   } = params;
   const ordered = [...layers].sort((a, b) => a.z - b.z);
   const loadedImgs = await Promise.all(
-    ordered.map((layer) => loadImage(layer.src))
+    ordered.map((layer) => loadImageElement(layer.src))
   );
 
   const natW = loadedImgs[0]?.naturalWidth || 1000;
@@ -777,6 +781,140 @@ async function renderHaneriCompositePngDataUrl(params: {
     rawCanvas.width = 0;
     rawCanvas.height = 0;
   }
+}
+
+/**
+ * 確認シートの展開図枠向けに、半襟（27×160cm）の横長平面イメージCanvasを生成する
+ */
+async function renderHaneriFlatCanvas(params: {
+  patternType: SharedPatternType;
+  patternOutput: HaneriPatternOutput;
+  widthCm: number;
+  heightCm: number;
+  stampEnabled: boolean;
+  stampPosition: PrintStampPosition;
+  stampTheme: PrintStampTheme;
+}): Promise<HTMLCanvasElement> {
+  const {
+    patternType,
+    patternOutput,
+    widthCm,
+    heightCm,
+    stampEnabled,
+    stampPosition,
+    stampTheme,
+  } = params;
+
+  const pxPerCm = 7.5; // 160cm = 1200px, 27cm ≈ 203px
+  const padX = 26;
+  const padTop = 30;
+  const padBottom = 34;
+  const fabricW = Math.round(heightCm * pxPerCm);
+  const fabricH = Math.round(widthCm * pxPerCm);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = fabricW + padX * 2;
+  canvas.height = fabricH + padTop + padBottom;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('展開図キャンバスの初期化に失敗しました。');
+  }
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 生地エリア塗りつぶし
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(padX, padTop, fabricW, fabricH);
+  ctx.clip();
+
+  ctx.fillStyle = patternOutput.bgColor;
+  ctx.fillRect(padX, padTop, fabricW, fabricH);
+
+  let tileMips: HTMLCanvasElement[] = [];
+  try {
+    if (patternType !== 'plain') {
+      tileMips = await createPatternTileMips(patternOutput, TILE_CANVAS_SIZE);
+      const pxPerMm = pxPerCm / 10;
+      const tilePx = Math.max(1.4, patternOutput.tileSizeMm * pxPerMm);
+      const mipCanvas = pickMipCanvas(tileMips, tilePx);
+      const pat = ctx.createPattern(mipCanvas, 'repeat');
+      if (pat) {
+        const k = tilePx / mipCanvas.width;
+        ctx.save();
+        ctx.translate(padX + fabricW / 2, padTop + fabricH / 2);
+        // 縦長原稿（27×160cm）を90度倒して横長表示するため柄も追従
+        ctx.rotate(-Math.PI / 2);
+        ctx.scale(k, k);
+        const span = Math.ceil(Math.hypot(fabricW, fabricH)) / k + mipCanvas.width;
+        ctx.fillStyle = pat;
+        ctx.fillRect(-span, -span, span * 2, span * 2);
+        ctx.restore();
+      }
+    }
+  } finally {
+    tileMips.forEach((c) => {
+      c.width = 0;
+      c.height = 0;
+    });
+  }
+
+  // 落款プレート配置位置の目安ガイド
+  if (stampEnabled) {
+    const marginPx = DEFAULT_STAMP_MARGIN_END_CM * pxPerCm;
+    const plateAlongLenPx = DEFAULT_STAMP_HEIGHT_CM * pxPerCm;
+    const plateAcrossWidthPx = DEFAULT_STAMP_WIDTH_CM * pxPerCm;
+    const plateY = padTop + (fabricH - plateAcrossWidthPx) / 2;
+    const plateX =
+      stampPosition === 'top'
+        ? padX + marginPx
+        : padX + fabricW - marginPx - plateAlongLenPx;
+
+    const useDark =
+      stampTheme === 'dark' ||
+      (stampTheme === 'auto' && isLightColor(patternOutput.bgColor));
+    ctx.fillStyle = useDark ? 'rgba(23,22,26,0.9)' : 'rgba(253,251,247,0.92)';
+    ctx.fillRect(plateX, plateY, plateAlongLenPx, plateAcrossWidthPx);
+    ctx.strokeStyle = useDark ? '#ffffff' : '#17161a';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(plateX, plateY, plateAlongLenPx, plateAcrossWidthPx);
+  }
+
+  ctx.restore();
+
+  // 外枠
+  ctx.strokeStyle = '#52525b';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(padX, padTop, fabricW, fabricH);
+
+  // 寸法注釈
+  ctx.fillStyle = '#52525b';
+  ctx.font = '600 16px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('← 上端（長辺 ' + String(heightCm) + 'cm）', padX, padTop - 14);
+  ctx.textAlign = 'right';
+  ctx.fillText('下端 →', padX + fabricW, padTop - 14);
+
+  ctx.textAlign = 'center';
+  ctx.fillText(
+    '幅 ' +
+      String(widthCm) +
+      'cm × 長さ ' +
+      String(heightCm) +
+      'cm（全面同柄' +
+      (stampEnabled
+        ? '・' +
+          STAMP_POSITION_LABELS[stampPosition] +
+          'に落款プレート配置'
+        : '・落款なし') +
+      '）',
+    padX + fabricW / 2,
+    padTop + fabricH + 18
+  );
+
+  return canvas;
 }
 
 function PatternGlyph({ type }: { type: SharedPatternType }) {
@@ -1581,9 +1719,13 @@ export default function HaneriPage() {
   const [title, setTitle] = useState<string>('漆黒小千鳥の半襟');
   const [memo, setMemo] = useState<string>('');
   const [serialNumber, setSerialNumber] = useState<string>('');
+  const [batchSchedule, setBatchSchedule] = useState<string>('');
   const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'error'>(
     'idle'
   );
+  const [copyIdFeedback, setCopyIdFeedback] = useState<
+    'idle' | 'copied' | 'error'
+  >('idle');
   const [copyLayerFeedback, setCopyLayerFeedback] = useState<
     'idle' | 'copied' | 'error'
   >('idle');
@@ -1595,24 +1737,37 @@ export default function HaneriPage() {
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitResult, setSubmitResult] = useState<{
-    message: string;
-    redirectUrl?: string;
-  } | null>(null);
+  const [submitResult, setSubmitResult] =
+    useState<SubmitIroLabOrderResult | null>(null);
 
   const copyTimerRef = useRef<number | null>(null);
+  const idCopyTimerRef = useRef<number | null>(null);
   const layerCopyTimerRef = useRef<number | null>(null);
   const blurTimerRef = useRef<number | null>(null);
   const printDims = useMemo(() => getPrintDimensions('haneri'), []);
+  const haneriSpec = IRO_LAB_ITEM_SPECS.haneri;
 
   const markImageFailed = useCallback((src: string) => {
     setFailedSrcs((prev) => (prev[src] ? prev : { ...prev, [src]: true }));
   }, []);
 
-  // 初回マウント：URLパラメータ（?debug=1 / ?print=1&spec=...）・共有柄・最近使った色の復元
+  // 初回マウント：デザインID採番・発送枠計算・URLパラメータ（?debug=1 / ?print=1&spec=...）・共有柄復元
   useEffect(() => {
-    setSerialNumber(createSerialId());
+    setSerialNumber(generateDesignId('haneri'));
+    setBatchSchedule(resolveOrderBatchSchedule());
     setRecentColors(loadRecentColors());
+
+    const clearAllTimers = () => {
+      if (copyTimerRef.current !== null)
+        window.clearTimeout(copyTimerRef.current);
+      if (idCopyTimerRef.current !== null)
+        window.clearTimeout(idCopyTimerRef.current);
+      if (layerCopyTimerRef.current !== null)
+        window.clearTimeout(layerCopyTimerRef.current);
+      if (blurTimerRef.current !== null)
+        window.clearTimeout(blurTimerRef.current);
+    };
+
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const dbg = params.get('debug') === '1' || params.get('adjust') === '1';
@@ -1633,14 +1788,7 @@ export default function HaneriPage() {
           if (decoded.fs) setFormalSerial(decoded.fs);
           if (decoded.ym) setProdYearMonth(decoded.ym);
           setIsPrintMode(printFlag);
-          return () => {
-            if (copyTimerRef.current !== null)
-              window.clearTimeout(copyTimerRef.current);
-            if (layerCopyTimerRef.current !== null)
-              window.clearTimeout(layerCopyTimerRef.current);
-            if (blurTimerRef.current !== null)
-              window.clearTimeout(blurTimerRef.current);
-          };
+          return clearAllTimers;
         }
       }
       if (printFlag) setIsPrintMode(true);
@@ -1653,14 +1801,7 @@ export default function HaneriPage() {
         }
       }
     }
-    return () => {
-      if (copyTimerRef.current !== null)
-        window.clearTimeout(copyTimerRef.current);
-      if (layerCopyTimerRef.current !== null)
-        window.clearTimeout(layerCopyTimerRef.current);
-      if (blurTimerRef.current !== null)
-        window.clearTimeout(blurTimerRef.current);
-    };
+    return clearAllTimers;
   }, []);
 
   const patternOutput = useMemo(
@@ -1727,7 +1868,7 @@ export default function HaneriPage() {
     }
     const url = renderPrintStampPreviewDataUrl({
       itemId: 'haneri',
-      serialNumber: serialNumber || 'IRO-HNR',
+      serialNumber: serialNumber || 'IRO-HN',
       targetBandBgColor: pattern.bgColor,
       stamp: stampOptionsForPreview,
       previewDpi: 150,
@@ -1742,7 +1883,7 @@ export default function HaneriPage() {
     }
     const url = renderPrintStampPreviewDataUrl({
       itemId: 'haneri',
-      serialNumber: serialNumber || 'IRO-HNR',
+      serialNumber: serialNumber || 'IRO-HN',
       targetBandBgColor: pattern.bgColor,
       stamp: stampOptionsForPrint,
       previewDpi: 120,
@@ -1768,29 +1909,49 @@ export default function HaneriPage() {
             ? 'w-full h-[27dvh]'
             : 'w-full aspect-square max-h-[48dvh]';
 
-  const buildSpecUrl = useCallback((): string => {
-    const token = encodeSpecToken({
-      p: pattern,
-      t: trimmedTitle,
-      id: serialNumber || 'IRO-HNR',
-      se: stampEnabled ? 1 : 0,
-      st: stampTheme,
-      sp: stampPosition,
-      fs: formalSerial.trim() || undefined,
-      ym: prodYearMonth.trim() || undefined,
-    });
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return origin + '/haneri?print=1&spec=' + token;
-  }, [
-    pattern,
-    trimmedTitle,
-    serialNumber,
-    stampEnabled,
-    stampTheme,
-    stampPosition,
-    formalSerial,
-    prodYearMonth,
-  ]);
+  const buildSpecToken = useCallback(
+    (idOverride?: string): string => {
+      return encodeSpecToken({
+        p: pattern,
+        t: trimmedTitle,
+        id: idOverride || serialNumber || 'IRO-HN',
+        se: stampEnabled ? 1 : 0,
+        st: stampTheme,
+        sp: stampPosition,
+        fs: formalSerial.trim() || undefined,
+        ym: prodYearMonth.trim() || undefined,
+      });
+    },
+    [
+      pattern,
+      trimmedTitle,
+      serialNumber,
+      stampEnabled,
+      stampTheme,
+      stampPosition,
+      formalSerial,
+      prodYearMonth,
+    ]
+  );
+
+  const buildSpecUrl = useCallback(
+    (idOverride?: string): string => {
+      const token = buildSpecToken(idOverride);
+      return buildFactoryPrintUrl('haneri', token);
+    },
+    [buildSpecToken]
+  );
+
+  const hankoSummaryText = useMemo(() => {
+    if (!stampEnabled) return '落款プレート刻印なし（全面柄）';
+    return (
+      trimmedTitle +
+      ' / ' +
+      STAMP_POSITION_LABELS[stampPosition] +
+      '・' +
+      STAMP_THEME_LABELS[stampTheme]
+    );
+  }, [stampEnabled, trimmedTitle, stampPosition, stampTheme]);
 
   const stampSummaryLine = useMemo(() => {
     if (!stampEnabled) return '落款プレート刻印: なし';
@@ -1804,7 +1965,7 @@ export default function HaneriPage() {
     ];
     if (formalSerial.trim()) parts.push('正式シリアル ' + formalSerial.trim());
     if (prodYearMonth.trim()) parts.push('製作年月 ' + prodYearMonth.trim());
-    return '落款プレート刻印: あり（' + parts.join(' / ') + '）';
+    return '落款プレート刻印: あり（無料 / ' + parts.join(' / ') + '）';
   }, [
     stampEnabled,
     stampTheme,
@@ -1815,7 +1976,7 @@ export default function HaneriPage() {
 
   const fullSpecSummary = useMemo(() => {
     const lines = [
-      'アイテム: 半襟',
+      'アイテム: ' + haneriSpec.fullLabel,
       '原稿サイズ: ' +
         String(printDims.widthCm) +
         ' × ' +
@@ -1832,7 +1993,7 @@ export default function HaneriPage() {
     ];
     if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
-  }, [printDims, patternOutput, stampSummaryLine, memo]);
+  }, [haneriSpec.fullLabel, printDims, patternOutput, stampSummaryLine, memo]);
 
   const publishShared = (next: SharedPatternState) => {
     if (isPatternSyncEnabled()) {
@@ -1961,12 +2122,28 @@ export default function HaneriPage() {
     );
   };
 
+  const handleCopyDesignId = async (idToCopy: string) => {
+    try {
+      await navigator.clipboard.writeText(idToCopy);
+      setCopyIdFeedback('copied');
+    } catch {
+      setCopyIdFeedback('error');
+    }
+    if (idCopyTimerRef.current !== null)
+      window.clearTimeout(idCopyTimerRef.current);
+    idCopyTimerRef.current = window.setTimeout(
+      () => setCopyIdFeedback('idle'),
+      2500
+    );
+  };
+
   const handleCopySpec = async () => {
+    const currentId = serialNumber || generateDesignId('haneri');
     const text = [
-      'ID: ' + (serialNumber || 'IRO-HNR'),
+      'デザインID: ' + currentId,
       '品名: ' + trimmedTitle,
       fullSpecSummary,
-      'プリント出力URL（PC用）: ' + buildSpecUrl(),
+      'プリント出力URL（PC用）: ' + buildSpecUrl(currentId),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(text);
@@ -1993,7 +2170,7 @@ export default function HaneriPage() {
       });
       const link = document.createElement('a');
       link.href = url;
-      link.download = (serialNumber || 'IRO-HNR') + '_preview.png';
+      link.download = (serialNumber || 'IRO-HN') + '_preview.png';
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -2013,12 +2190,12 @@ export default function HaneriPage() {
       const d = await exportSinglePrintPng({
         itemId: 'haneri',
         pattern,
-        serialNumber: serialNumber || 'IRO-HNR',
+        serialNumber: serialNumber || 'IRO-HN',
         stamp: stampOptionsForPrint,
       });
       const stampNote = stampEnabled
         ? ' ／ 刻印: ' +
-          (formalSerial.trim() || serialNumber || 'IRO-HNR') +
+          (formalSerial.trim() || serialNumber || 'IRO-HN') +
           (prodYearMonth.trim() ? '・' + prodYearMonth.trim() : '・日付なし')
         : ' ／ 刻印なし';
       setPrintMessage({
@@ -2052,7 +2229,7 @@ export default function HaneriPage() {
       const d = exportSinglePrintSvg({
         itemId: 'haneri',
         pattern,
-        serialNumber: serialNumber || 'IRO-HNR',
+        serialNumber: serialNumber || 'IRO-HN',
         stamp: stampOptionsForPrint,
       });
       const stampNote = stampEnabled
@@ -2082,39 +2259,166 @@ export default function HaneriPage() {
     setIsSubmitting(true);
     setSubmitError(null);
     setSubmitResult(null);
-    try {
-      const currentId = serialNumber || createSerialId();
-      if (!serialNumber) setSerialNumber(currentId);
 
-      const imageUrl = await renderHaneriCompositePngDataUrl({
+    let flatCanvas: HTMLCanvasElement | null = null;
+    try {
+      const currentId = generateDesignId('haneri');
+      setSerialNumber(currentId);
+
+      const resolvedBatch = resolveOrderBatchSchedule();
+      setBatchSchedule(resolvedBatch);
+
+      // 1. 立体プレビュー・展開図・落款見本を生成して確認シートPNGを作成
+      const previewDataUrl = await renderHaneriCompositePngDataUrl({
         layers,
         patternType: pattern.patternType,
         patternOutput,
         shadingOpacity,
-        maxSize: 800,
+        maxSize: 900,
         zoomCrop: true,
       });
+      const previewImg = await loadImageElement(previewDataUrl);
 
-      const summaryWithPrint =
-        fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl();
-
-      const res = await processMakeshopOrder({
-        title: trimmedTitle,
-        serialNumber: currentId,
-        imageUrl,
-        itemType: 'haneri',
-        creationMode: 'geometric',
-        specSummary: summaryWithPrint,
+      flatCanvas = await renderHaneriFlatCanvas({
+        patternType: pattern.patternType,
+        patternOutput,
+        widthCm: printDims.widthCm,
+        heightCm: printDims.heightCm,
+        stampEnabled,
+        stampPosition,
+        stampTheme,
       });
-      if (!res.success) {
-        throw new Error(res.message || 'データ送信に失敗しました。');
+
+      let hankoImg: HTMLImageElement | null = null;
+      if (stampEnabled) {
+        const hankoUrl = renderPrintStampPreviewDataUrl({
+          itemId: 'haneri',
+          serialNumber: currentId,
+          targetBandBgColor: pattern.bgColor,
+          stamp: stampOptionsForPreview,
+          previewDpi: 150,
+        });
+        if (hankoUrl) {
+          hankoImg = await loadImageElement(hankoUrl);
+        }
       }
-      setSubmitResult({
-        message:
-          res.message ||
-          '工房へのデータ送信が完了しました。仕様テキストはクリップボードにもコピーされています。',
-        redirectUrl: res.redirectUrl,
+
+      const specLines: ConfirmSheetSpecLine[] = [
+        { label: '柄種', value: patternOutput.patternLabel },
+        { label: '地色', value: formatColorSpec(pattern.bgColor) },
+      ];
+      if (pattern.patternType !== 'plain') {
+        specLines.push({
+          label: '柄色',
+          value: formatColorSpec(pattern.patternColor),
+        });
+        specLines.push({
+          label: '1リピート',
+          value: fmtMm(patternOutput.tileSizeMm) + 'mm角',
+        });
+      }
+      specLines.push({
+        label: '落款位置',
+        value: stampEnabled
+          ? STAMP_POSITION_LABELS[stampPosition] +
+            '（' +
+            STAMP_THEME_LABELS[stampTheme] +
+            '）'
+          : 'なし',
       });
+      specLines.push({
+        label: '原稿解像度',
+        value:
+          String(printDims.widthPx) +
+          '×' +
+          String(printDims.heightPx) +
+          'px（' +
+          String(printDims.dpi) +
+          'dpi）',
+      });
+
+      const dimensionsLabel =
+        String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm';
+
+      const sheet = await buildConfirmSheetImage({
+        itemType: 'haneri',
+        designId: currentId,
+        title: trimmedTitle,
+        layoutLabel: patternOutput.patternLabel + '（全面同柄）',
+        dimensions: dimensionsLabel,
+        priceTaxIncluded: haneriSpec.priceTaxIncluded,
+        hankoText: hankoSummaryText,
+        batchSchedule: resolvedBatch,
+        specLines,
+        previewSource: previewImg,
+        previewCaption: '着用イメージ（半襟）',
+        flatSource: flatCanvas,
+        flatCaption: '展開図（' + dimensionsLabel + ' 平面イメージ）',
+        hankoSource: hankoImg,
+        hankoCaption: stampEnabled
+          ? '落款プレート見本（' +
+            String(DEFAULT_STAMP_WIDTH_CM) +
+            '×' +
+            String(DEFAULT_STAMP_HEIGHT_CM) +
+            'cm／端から' +
+            String(DEFAULT_STAMP_MARGIN_END_CM) +
+            'cm内側）'
+          : '落款プレート刻印なし（全面柄）',
+        note: memo.trim() || undefined,
+      });
+
+      // 2. 工場PC復元用 spec トークン＆MakeShop URL解決
+      const specToken = buildSpecToken(currentId);
+      const printUrl = buildFactoryPrintUrl('haneri', specToken);
+      const makeshopBaseUrl =
+        getMakeshopProductBaseUrl('haneri') || MAKESHOP_HANERI_FALLBACK_URL;
+
+      // 3. Vercel Blob 保存 ＋ 工房通知メール送信 ＋ MakeShop遷移URL生成
+      const res = await submitIroLabOrder({
+        itemType: 'haneri',
+        title: trimmedTitle,
+        designId: currentId,
+        sheetBlob: sheet.blob,
+        specParam: specToken,
+        printUrl,
+        specSummary: fullSpecSummary,
+        layoutLabel: patternOutput.patternLabel + '（全面同柄）',
+        dimensions: dimensionsLabel,
+        priceTaxIncluded: haneriSpec.priceTaxIncluded,
+        hankoText: hankoSummaryText,
+        note: memo.trim() || undefined,
+        details: {
+          柄種: patternOutput.patternLabel,
+          地色: formatColorShort(pattern.bgColor),
+          柄色:
+            pattern.patternType === 'plain'
+              ? 'なし（無地）'
+              : formatColorShort(pattern.patternColor),
+          落款刻印: stampEnabled
+            ? STAMP_POSITION_LABELS[stampPosition] +
+              ' / ' +
+              STAMP_THEME_LABELS[stampTheme]
+            : 'なし',
+        },
+        makeshopBaseUrl,
+        requireEmailSuccess: true,
+      });
+
+      // 4. 名入れ欄への貼り付け用にデザインIDをクリップボードへ自動コピー
+      try {
+        await navigator.clipboard.writeText(res.designId);
+        setCopyIdFeedback('copied');
+        if (idCopyTimerRef.current !== null)
+          window.clearTimeout(idCopyTimerRef.current);
+        idCopyTimerRef.current = window.setTimeout(
+          () => setCopyIdFeedback('idle'),
+          4000
+        );
+      } catch {
+        // モバイルブラウザ等で自動コピー不可時はボタンから手動コピー
+      }
+
+      setSubmitResult(res);
     } catch (e: unknown) {
       setSubmitError(
         e instanceof Error
@@ -2122,6 +2426,10 @@ export default function HaneriPage() {
           : 'データ送信処理に失敗しました。時間をおいてもう一度お試しください。'
       );
     } finally {
+      if (flatCanvas) {
+        flatCanvas.width = 0;
+        flatCanvas.height = 0;
+      }
       setIsSubmitting(false);
     }
   };
@@ -2508,6 +2816,26 @@ export default function HaneriPage() {
         </div>
       </div>
 
+      {/* 価格・月次締切＆発送枠サマリー */}
+      <div className="border border-neutral-200 bg-white px-3 py-2.5 space-y-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[11px] font-medium text-neutral-800">
+            {haneriSpec.fullLabel}
+          </span>
+          <span className="text-[13px] font-semibold text-neutral-950 tabular-nums">
+            {haneriSpec.priceTaxIncluded}
+          </span>
+        </div>
+        {batchSchedule && (
+          <p className="text-[10px] text-neutral-600 leading-relaxed">
+            {batchSchedule}
+          </p>
+        )}
+        <p className="text-[9.5px] text-neutral-500 leading-relaxed">
+          ※受注生産のため、ご着用予定がお決まりの方は注文早めにお手続きください。
+        </p>
+      </div>
+
       <div>
         <label
           htmlFor={idPrefix + '-haneri-title'}
@@ -2521,7 +2849,10 @@ export default function HaneriPage() {
           value={title}
           onFocus={handleInputFocus}
           onBlur={handleInputBlur}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setSubmitResult(null);
+          }}
           placeholder="例：漆黒小千鳥の半襟"
           className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none"
         />
@@ -2683,7 +3014,10 @@ export default function HaneriPage() {
           value={memo}
           onFocus={handleInputFocus}
           onBlur={handleInputBlur}
-          onChange={(e) => setMemo(e.target.value)}
+          onChange={(e) => {
+            setMemo(e.target.value);
+            setSubmitResult(null);
+          }}
           placeholder="柄出しなどのご要望があればご記入ください"
           className="w-full border border-neutral-200 bg-white px-3 py-2 text-[12px] focus:border-neutral-950 focus:outline-none"
         />
@@ -2696,16 +3030,65 @@ export default function HaneriPage() {
       )}
 
       {submitResult && (
-        <div className="border border-neutral-300 bg-white p-3 text-[11.5px] space-y-2">
-          <p className="whitespace-pre-line">{submitResult.message}</p>
-          {submitResult.redirectUrl && (
+        <div className="border border-neutral-950 bg-white p-3.5 text-[11.5px] space-y-2.5">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
+            <span className="font-semibold text-neutral-950">
+              工房へのデザインデータ送信が完了しました
+            </span>
+            <span className="font-mono text-[9.5px] text-neutral-500">
+              STEP 2 / 3 完了
+            </span>
+          </div>
+
+          <div className="bg-neutral-50 border border-neutral-200 p-2.5 space-y-1.5">
+            <div className="font-mono text-[9px] text-neutral-500">
+              DESIGN ID（MakeShop の名入れ欄へ貼り付けてください）
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[13px] font-bold text-neutral-950 break-all">
+                {submitResult.designId}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopyDesignId(submitResult.designId)}
+                className="shrink-0 border border-neutral-950 bg-white px-2.5 py-1 text-[10px] font-medium text-neutral-950 hover:bg-neutral-100"
+              >
+                {copyIdFeedback === 'copied'
+                  ? 'コピー済み'
+                  : copyIdFeedback === 'error'
+                    ? 'コピー失敗'
+                    : 'IDをコピー'}
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[10.5px] text-neutral-600 leading-relaxed">
+            下のボタンから MakeShop 商品ページを開き、<strong>「名入れ欄」</strong>
+            に上記デザインIDを貼り付けて決済を完了してください。
+            <br />
+            発送枠目安：{submitResult.batchSchedule}
+          </p>
+
+          <div className="flex flex-col gap-2 pt-0.5">
+            {submitResult.makeshopUrl && (
+              <a
+                href={submitResult.makeshopUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full block text-center bg-neutral-950 hover:bg-neutral-800 px-4 py-2.5 text-[12px] font-medium tracking-[0.06em] text-white"
+              >
+                MakeShop 購入ページへ進む →
+              </a>
+            )}
             <a
-              href={submitResult.redirectUrl}
-              className="inline-block bg-neutral-950 px-3.5 py-1.5 text-[11px] text-white"
+              href={submitResult.sheetImageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full block text-center border border-neutral-300 bg-white hover:border-neutral-950 px-3 py-1.5 text-[10.5px] text-neutral-700"
             >
-              注文画面へ進む →
+              送信した確認シートPNGを見る
             </a>
-          )}
+          </div>
         </div>
       )}
 
@@ -2717,11 +3100,11 @@ export default function HaneriPage() {
       >
         <span className="block text-[13px] font-medium tracking-[0.08em]">
           {isSubmitting
-            ? 'デザインデータを送信中...'
+            ? '確認シート作成・工房へ送信中...'
             : 'この半襟で注文へ進む →'}
         </span>
         <span className="mt-0.5 block text-[10px] text-neutral-400">
-          工房へデータ送信して注文画面へ
+          {haneriSpec.priceTaxIncluded}・確認シートを工房へ送信＆デザインID発行
         </span>
       </button>
 
@@ -2802,7 +3185,14 @@ export default function HaneriPage() {
 
   return (
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle="半襟（27×160cm）× 伝統色114色 × 幾何学7柄" />
+      <LabHeader
+        subtitle={
+          haneriSpec.fullLabel +
+          ' × 伝統色' +
+          String(TRADITIONAL_COLORS.length) +
+          '色 × 幾何学7柄'
+        }
+      />
 
       {/* 工場PC用 ?print=1 出力バー（正式シリアル・製作年月・刻印切替・出力前プレビュー） */}
       {isPrintMode && (
@@ -2890,14 +3280,31 @@ export default function HaneriPage() {
                   >
                     製作年月（例：2027.02）
                   </label>
-                  <input
-                    id="print-prod-ym"
-                    type="text"
-                    value={prodYearMonth}
-                    onChange={(e) => setProdYearMonth(e.target.value)}
-                    placeholder="2027.02"
-                    className="w-28 bg-white text-neutral-950 px-2.5 py-1 text-[12px] font-mono border border-white focus:outline-none"
-                  />
+                  <div className="flex items-center gap-1">
+                    <input
+                      id="print-prod-ym"
+                      type="text"
+                      value={prodYearMonth}
+                      onChange={(e) => setProdYearMonth(e.target.value)}
+                      placeholder="2027.02"
+                      className="w-24 bg-white text-neutral-950 px-2 py-1 text-[12px] font-mono border border-white focus:outline-none"
+                    />
+                    {STAMP_YM_QUICK_CHOICES.map((ym) => (
+                      <button
+                        key={ym}
+                        type="button"
+                        onClick={() => setProdYearMonth(ym)}
+                        className={
+                          'px-2 py-1 font-mono text-[10px] border ' +
+                          (prodYearMonth === ym
+                            ? 'bg-white text-neutral-950 border-white font-medium'
+                            : 'border-white/40 text-white/80 hover:text-white')
+                        }
+                      >
+                        {ym}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="space-y-1">
@@ -2929,7 +3336,7 @@ export default function HaneriPage() {
 
                 <div className="text-[10px] text-neutral-300 space-y-0.5">
                   {!formalSerial.trim() && (
-                    <div>※番号未入力時は仮ID（{serialNumber || 'IRO-HNR'}）を刻印</div>
+                    <div>※番号未入力時は仮ID（{serialNumber || 'IRO-HN'}）を刻印</div>
                   )}
                   {!prodYearMonth.trim() && (
                     <div>※年月未入力時は日付を印字しません（誤印字防止）</div>
@@ -3128,7 +3535,8 @@ export default function HaneriPage() {
               {renderPresetsBlock(true)}
               <div className="border-t border-neutral-200 pt-3 text-[10.5px] text-neutral-500 space-y-1">
                 <div>
-                  サイズ目安：約 {printDims.widthCm} × {printDims.heightCm} cm（縦長）
+                  サイズ目安：約 {printDims.widthCm} × {printDims.heightCm} cm（縦長）／{' '}
+                  {haneriSpec.priceTaxIncluded}
                 </div>
                 <div>
                   現在の仕様：{patternOutput.patternLabel} / 地色{' '}
@@ -3273,7 +3681,9 @@ export default function HaneriPage() {
       <footer className="hidden lg:block border-t border-neutral-200 bg-white mt-auto">
         <div className="w-full max-w-[1480px] mx-auto px-10 py-3.5 flex justify-between font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
           <span>IRO-LAB / 色と柄の実験室</span>
-          <span>HANERI 27×160cm / 150dpi</span>
+          <span>
+            HANERI {printDims.widthCm}×{printDims.heightCm}cm / {printDims.dpi}dpi
+          </span>
         </div>
       </footer>
 
