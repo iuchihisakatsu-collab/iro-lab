@@ -105,7 +105,6 @@ interface HanaoPatternOutput extends PatternTileInfo {
 interface ZoriColorPreset {
   id: string;
   label: string;
-  suggestedTitle: string;
   hanaoPattern: SharedPatternState;
 }
 
@@ -122,6 +121,12 @@ interface SpecTokenPayload {
 // MakeShop 草履商品ページ（環境変数 NEXT_PUBLIC_MAKESHOP_ZORI_URL 未設定時のフォールバック）
 const MAKESHOP_ZORI_FALLBACK_URL =
   'https://store.gofukuyasan.com/view/item/000000007444';
+
+// 初期商品名（色柄変更後に名称がズレないよう固定名を使用）
+const DEFAULT_ZORI_TITLE = 'カスタム草履';
+
+// 鼻緒表の確定素材表記
+const ZORI_HANAO_FABRIC_LABEL = '塩瀬';
 
 // ============================================================================
 // メーカー仕様：鼻緒の裏地・ツボで選択可能なカラー設定
@@ -309,43 +314,36 @@ const ZORI_COLOR_PRESETS: ZoriColorPreset[] = [
   {
     id: 'pattern-houndstooth-small',
     label: '小千鳥（生成り×漆黒）',
-    suggestedTitle: '漆黒小千鳥鼻緒の草履',
     hanaoPattern: { patternType: 'houndstooth', stripeDir: 'vertical', dotLayout: 'staggered', bgColor: '#f2eada', patternColor: '#17161a', primaryMm: 2.5, secondaryMm: 6 },
   },
   {
     id: 'pattern-houndstooth-micro',
     label: '微塵千鳥（白練×藍）',
-    suggestedTitle: '藍微塵千鳥鼻緒の草履',
     hanaoPattern: { patternType: 'houndstooth', stripeDir: 'vertical', dotLayout: 'staggered', bgColor: '#f3f3f2', patternColor: '#163b5c', primaryMm: 1.0, secondaryMm: 6 },
   },
   {
     id: 'classic-enji',
     label: '臙脂 無地',
-    suggestedTitle: '臙脂無地鼻緒の草履',
     hanaoPattern: { patternType: 'plain', stripeDir: 'vertical', dotLayout: 'staggered', bgColor: '#b94047', patternColor: '#f2eada', primaryMm: 3, secondaryMm: 6 },
   },
   {
     id: 'modern-kon',
     label: '紺 無地',
-    suggestedTitle: '紺無地鼻緒の草履',
     hanaoPattern: { patternType: 'plain', stripeDir: 'vertical', dotLayout: 'staggered', bgColor: '#223a70', patternColor: '#f3f3f2', primaryMm: 3, secondaryMm: 6 },
   },
   {
     id: 'chic-sumi',
     label: '漆黒 無地',
-    suggestedTitle: '漆黒無地鼻緒の草履',
     hanaoPattern: { patternType: 'plain', stripeDir: 'vertical', dotLayout: 'staggered', bgColor: '#17161a', patternColor: '#e6b422', primaryMm: 3, secondaryMm: 6 },
   },
   {
     id: 'pattern-ichimatsu',
     label: '市松（生成り×紺）',
-    suggestedTitle: '紺市松鼻緒の草履',
     hanaoPattern: { patternType: 'checker', stripeDir: 'vertical', dotLayout: 'staggered', bgColor: '#f2eada', patternColor: '#223a70', primaryMm: 4, secondaryMm: 6 },
   },
   {
     id: 'pattern-dot',
     label: '水玉（青磁×白練）',
-    suggestedTitle: '青磁水玉鼻緒の草履',
     hanaoPattern: { patternType: 'dot', stripeDir: 'vertical', dotLayout: 'staggered', bgColor: '#7ebea5', patternColor: '#f3f3f2', primaryMm: 3, secondaryMm: 7 },
   },
 ];
@@ -1115,7 +1113,7 @@ async function renderZoriCompositePngDataUrl(params: {
 }
 
 /**
- * 確認シート用の鼻緒展開図（10×50cm・1足分）をキャンバスに描画する
+ * 確認シート用の鼻緒展開図（10×50cm・塩瀬・1足分）をキャンバスに描画する
  */
 async function renderZoriHanaoFlatCanvas(params: {
   pattern: SharedPatternState;
@@ -1187,13 +1185,21 @@ async function renderZoriHanaoFlatCanvas(params: {
   ctx.font = '700 14px ui-monospace, Menlo, monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText('HANAO FLAT / 約 ' + widthCm + ' × ' + heightCm + ' cm（1足分・縦長原稿）', barX, 24);
+  ctx.fillText(
+    'HANAO FLAT / 約 ' + widthCm + ' × ' + heightCm + ' cm（生地：' + ZORI_HANAO_FABRIC_LABEL + '・1足分）',
+    barX,
+    24
+  );
 
   // 下部仕様チップ（台・裏地・ツボ）
   const footY = barY + barH + 22;
   ctx.fillStyle = '#18181b';
   ctx.font = '700 14px sans-serif';
-  ctx.fillText('鼻緒表：' + output.patternLabel + '（地：' + formatColorShort(pattern.bgColor) + '）', barX, footY);
+  ctx.fillText(
+    '鼻緒表（' + ZORI_HANAO_FABRIC_LABEL + '）：' + output.patternLabel + '（地：' + formatColorShort(pattern.bgColor) + '）',
+    barX,
+    footY
+  );
 
   ctx.fillStyle = '#52525b';
   ctx.font = '500 13px sans-serif';
@@ -2013,7 +2019,7 @@ export default function ZoriPage() {
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
 
-  const [title, setTitle] = useState<string>('カスタム草履');
+  const [title, setTitle] = useState<string>(DEFAULT_ZORI_TITLE);
   const [memo, setMemo] = useState<string>('');
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [currentBatchSchedule, setCurrentBatchSchedule] = useState<string>('');
@@ -2070,7 +2076,7 @@ export default function ZoriPage() {
 
   useEffect(() => {
     setSerialNumber(generateDesignId('zori'));
-    setCurrentBatchSchedule(resolveOrderBatchSchedule());
+    setCurrentBatchSchedule(resolveOrderBatchSchedule(new Date(), 'zori'));
     setRecentColors(loadRecentColors());
 
     const clearAllTimers = () => {
@@ -2196,7 +2202,7 @@ export default function ZoriPage() {
   }, [selectedDai.image, failedSrcs]);
 
   const shadingOpacity = SHADING_OPACITY[shadingMode];
-  const trimmedTitle = title.trim() || 'カスタム草履';
+  const trimmedTitle = title.trim() || DEFAULT_ZORI_TITLE;
   const effectiveColorTarget: ColorTarget =
     colorTarget === 'hanaoPat' && hanaoPattern.patternType === 'plain' ? 'hanaoBg' : colorTarget;
 
@@ -2240,12 +2246,14 @@ export default function ZoriPage() {
       'アイテム: 草履（オーダー鼻緒）',
       '台: ' + selectedDai.name + '（コード ' + selectedDai.code + '）',
       'サイズ: ' + selectedSize.label + '（' + selectedSize.footRangeCm + ' / 台長 ' + selectedSize.daiLengthCm + '）',
+      '鼻緒生地: ' + ZORI_HANAO_FABRIC_LABEL,
       '販売価格: ' + formatYen(totalPriceYen) + '（税込）',
+      '納期目安: 約2ヶ月（年内ご注文→2月末／1月ご注文→3月末）',
       '鼻緒原稿サイズ: ' + String(printDims.widthCm) + ' × ' + String(printDims.heightCm) +
         ' cm（縦長 / ' + String(printDims.dpi) + 'dpi: ' +
         String(printDims.widthPx) + ' × ' + String(printDims.heightPx) + ' px / 1枚で1足分）',
       '落款プレート・鼻緒名入れ: 対象外（自動スキップ）',
-      '【鼻緒表】\n' + hanaoPatternOutput.specSummary,
+      '【鼻緒表（' + ZORI_HANAO_FABRIC_LABEL + '）】\n' + hanaoPatternOutput.specSummary,
       '【鼻緒裏】' + formatPartColorSpec(uraColor, allowedUraColors),
       '【ツボ（前坪）】' + formatPartColorSpec(tsuboColor, allowedTsuboColors),
     ];
@@ -2272,7 +2280,6 @@ export default function ZoriPage() {
     setHanaoPattern(next);
     setUraColor(enforceAllowedPartColor(offWhiteHex, allowedUraColors, offWhiteHex));
     setTsuboColor(enforceAllowedPartColor(offWhiteHex, allowedTsuboColors, offWhiteHex));
-    setTitle(preset.suggestedTitle);
     if (next.patternType === 'plain' && colorTarget === 'hanaoPat') setColorTarget('hanaoBg');
     setSyncNotice(null);
     setSubmitResult(null);
@@ -2489,7 +2496,7 @@ export default function ZoriPage() {
       const currentId = generateDesignId('zori');
       setSerialNumber(currentId);
 
-      const resolvedBatch = resolveOrderBatchSchedule();
+      const resolvedBatch = resolveOrderBatchSchedule(new Date(), 'zori');
       setCurrentBatchSchedule(resolvedBatch);
 
       const safeUra = enforceAllowedPartColor(uraColor, allowedUraColors, offWhiteHex);
@@ -2506,7 +2513,7 @@ export default function ZoriPage() {
       });
       const previewImg = await loadImageElement(previewDataUrl);
 
-      // 2. 鼻緒展開図（10×50cm・1足分）
+      // 2. 鼻緒展開図（10×50cm・塩瀬・1足分）
       flatCanvas = await renderZoriHanaoFlatCanvas({
         pattern: hanaoPattern, output: hanaoPatternOutput,
         widthCm: printDims.widthCm, heightCm: printDims.heightCm,
@@ -2518,6 +2525,7 @@ export default function ZoriPage() {
       const specLines: ConfirmSheetSpecLine[] = [
         { label: '草履台', value: selectedDai.name + '（' + selectedDai.code + '）' },
         { label: 'サイズ', value: selectedSize.label + '（' + selectedSize.footRangeCm + ' / 台長 ' + selectedSize.daiLengthCm + '）' },
+        { label: '鼻緒生地', value: ZORI_HANAO_FABRIC_LABEL },
         { label: '鼻緒表', value: hanaoPatternOutput.patternLabel + ' / 地:' + formatColorShort(hanaoPattern.bgColor) + (hanaoPattern.patternType !== 'plain' ? '・柄:' + formatColorShort(hanaoPattern.patternColor) : '') },
         { label: '鼻緒裏', value: uraLabel + ' ' + safeUra.toUpperCase() + '（固定）' },
         { label: 'ツボ', value: tsuboLabel + ' ' + safeTsubo.toUpperCase() + '（固定）' },
@@ -2528,15 +2536,15 @@ export default function ZoriPage() {
         designId: currentId,
         title: trimmedTitle,
         layoutLabel: selectedDai.name + ' / ' + selectedSize.label,
-        dimensions: '鼻緒 ' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm（1足分）',
+        dimensions: '鼻緒 ' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm（' + ZORI_HANAO_FABRIC_LABEL + '・1足分）',
         priceTaxIncluded: priceLabel,
         hankoText: '対象外（自動スキップ）',
         batchSchedule: resolvedBatch,
         specLines,
         previewSource: previewImg,
-        previewCaption: '立体プレビュー（裏地・ツボ：' + safeUra.toUpperCase() + ' 固定）',
+        previewCaption: '立体プレビュー（イメージ／裏地・ツボ：' + safeUra.toUpperCase() + ' 固定）',
         flatSource: flatCanvas,
-        flatCaption: '鼻緒展開図（' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm・1足分）',
+        flatCaption: '鼻緒展開図（' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm・' + ZORI_HANAO_FABRIC_LABEL + '・1足分）',
         hankoSource: null,
         hankoCaption: '落款・仕様メモ（鼻緒は落款・名入れ印字対象外）',
         note: memo.trim() || undefined,
@@ -2557,7 +2565,7 @@ export default function ZoriPage() {
         printUrl,
         specSummary: fullSpecSummary,
         layoutLabel: selectedDai.name + ' / ' + selectedSize.label,
-        dimensions: '鼻緒 ' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm（1足分）',
+        dimensions: '鼻緒 ' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm（' + ZORI_HANAO_FABRIC_LABEL + '・1足分）',
         priceTaxIncluded: priceLabel,
         hankoText: '対象外（自動スキップ）',
         note: memo.trim() || undefined,
@@ -2565,9 +2573,11 @@ export default function ZoriPage() {
         details: {
           '草履台': selectedDai.name + '（' + selectedDai.code + '）',
           'サイズ': selectedSize.label + '（' + selectedSize.footRangeCm + '）',
+          '鼻緒生地': ZORI_HANAO_FABRIC_LABEL,
           '鼻緒表': hanaoPatternOutput.patternLabel + ' / ' + formatColorShort(hanaoPattern.bgColor),
           '裏地': uraLabel + ' ' + safeUra.toUpperCase() + '（固定）',
           'ツボ': tsuboLabel + ' ' + safeTsubo.toUpperCase() + '（固定）',
+          '納期目安': resolvedBatch,
         },
         requireEmailSuccess: true,
       });
@@ -2584,7 +2594,7 @@ export default function ZoriPage() {
         designId: order.designId,
         sheetImageUrl: order.sheetImageUrl,
         redirectUrl: order.makeshopUrl || undefined,
-        batchSchedule: order.batchSchedule,
+        batchSchedule: resolvedBatch,
         makeshopConfigured: order.makeshopConfigured,
         message: '確認シートの保存と工房へのメール送信が完了しました。\n下のボタンから MakeShop 購入ページへ進み、サイズを選択のうえ、デザインID（' + order.designId + '）をご確認（未反映時は入力欄または備考欄へ貼り付け）いただいて決済を完了してください。',
       });
@@ -2710,7 +2720,7 @@ export default function ZoriPage() {
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap justify-between items-center gap-2">
-          <span className="text-[11px] font-medium text-neutral-900">鼻緒の柄を選ぶ（無地＋幾何学6種）</span>
+          <span className="text-[11px] font-medium text-neutral-900">鼻緒の柄を選ぶ（生地：{ZORI_HANAO_FABRIC_LABEL}／無地＋幾何学6種）</span>
           <button type="button" onClick={handleShuffleAll} className="font-mono text-[9.5px] border border-neutral-950 bg-neutral-950 px-2 py-0.5 text-white hover:bg-neutral-800">SHUFFLE</button>
         </div>
         <div className="grid grid-cols-4 gap-1">
@@ -2889,19 +2899,19 @@ export default function ZoriPage() {
           <span className="text-[13px] font-semibold text-neutral-950 tabular-nums">{formatYen(totalPriceYen)}（税込）</span>
         </div>
         <div className="text-[10px] text-neutral-500">
-          裏地：{formatPartColorShort(uraColor, allowedUraColors)} ／ ツボ：{formatPartColorShort(tsuboColor, allowedTsuboColors)}（オフホワイト固定・鼻緒への落款/名入れ印字なし）
+          鼻緒生地：{ZORI_HANAO_FABRIC_LABEL} ／ 裏地・ツボ：{formatPartColorShort(uraColor, allowedUraColors)}固定（鼻緒への落款/名入れ印字なし）
         </div>
         {currentBatchSchedule && (
-          <div className="text-[10px] text-neutral-600 leading-relaxed">{currentBatchSchedule}</div>
+          <div className="text-[10px] text-neutral-700 font-medium leading-relaxed">{currentBatchSchedule}</div>
         )}
-        <div className="text-[9.5px] text-neutral-500">
-          ※受注生産のため、ご着用予定がお決まりの方は注文早めにお手続きください。
+        <div className="text-[9.5px] text-neutral-500 leading-relaxed">
+          ※草履の納期は約2ヶ月です（年内ご注文→2月末納期 ／ 1月1日〜1月31日ご注文→3月末納期）。ご着用予定がお決まりの方は注文早めにお手続きください。
         </div>
       </div>
 
       <div>
         <label htmlFor={idPrefix + '-zori-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（管理メモ用・鼻緒への印字はありません）</label>
-        <input id={idPrefix + '-zori-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => { setTitle(e.target.value); setSubmitResult(null); }} placeholder="例：漆黒小千鳥鼻緒の草履" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
+        <input id={idPrefix + '-zori-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => { setTitle(e.target.value); setSubmitResult(null); }} placeholder="例：カスタム草履（お好きな名前を入力できます）" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
       </div>
 
       <div>
@@ -2982,7 +2992,9 @@ export default function ZoriPage() {
         {printMessage && <p className={'text-[10.5px] ' + (printMessage.kind === 'ok' ? 'text-neutral-700' : 'text-red-700')}>{printMessage.text}</p>}
       </div>
 
-      <p className="text-[10px] text-neutral-400">※モニター環境により実物と色味が異なって見える場合があります。</p>
+      <p className="text-[10px] text-neutral-400 leading-relaxed">
+        ※画面上のプレビューは仕上がりイメージです。モニター環境や裁断・仕立て位置により、実物の色味や柄の出方が若干異なる場合があります。
+      </p>
     </div>
   );
 
@@ -2996,12 +3008,12 @@ export default function ZoriPage() {
 
   return (
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle={'イロラボ｜草履（鼻緒' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm）× 伝統色' + String(TRADITIONAL_COLORS.length) + '色 × 幾何学7柄'} />
+      <LabHeader subtitle={'イロラボ｜草履（鼻緒' + ZORI_HANAO_FABRIC_LABEL + '・' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm）× 伝統色' + String(TRADITIONAL_COLORS.length) + '色 × 幾何学7柄'} />
 
       {isPrintMode && (
         <div className="shrink-0 border-b border-neutral-950 bg-neutral-950 text-white px-4 py-2.5 space-y-1.5 text-[11px]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>鼻緒プリント出力モード（?print=1）：{printDims.widthCm}×{printDims.heightCm}cm / {printDims.dpi}dpi 縦長（{printDims.widthPx}×{printDims.heightPx}px・1足分）</span>
+            <span>鼻緒プリント出力モード（?print=1）：{printDims.widthCm}×{printDims.heightCm}cm / {printDims.dpi}dpi 縦長（{ZORI_HANAO_FABRIC_LABEL}・{printDims.widthPx}×{printDims.heightPx}px・1足分）</span>
             <div className="flex gap-2">
               <button type="button" onClick={handleExportPrintPng} disabled={isPrinting} className="bg-white text-neutral-950 px-3 py-1 font-medium disabled:opacity-50">{isPrinting ? '出力中...' : '鼻緒PNG出力'}</button>
               <button type="button" onClick={handleExportPrintSvg} className="border border-white/60 px-3 py-1">鼻緒SVG出力</button>
@@ -3017,7 +3029,7 @@ export default function ZoriPage() {
             <div className="hidden lg:flex px-4 py-2.5 border-b border-neutral-200 items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2.5">
                 <span className="px-2.5 py-1 text-[11px] font-medium tracking-[0.06em] bg-neutral-950 text-white">草履・鼻緒</span>
-                <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-400">{selectedDai.name} / {selectedSize.label} / {hanaoPatternOutput.patternLabel}</span>
+                <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-400">{selectedDai.name} / {selectedSize.label} / {hanaoPatternOutput.patternLabel}（{ZORI_HANAO_FABRIC_LABEL}）</span>
               </div>
               <div className="flex items-center gap-3">
                 {debugAllowed && (
@@ -3069,6 +3081,11 @@ export default function ZoriPage() {
                 <button type="button" onClick={() => setIsZoomModalOpen(true)} className="font-mono text-[9.5px] text-neutral-700 underline underline-offset-2">拡大</button>
               </div>
             </div>
+
+            {/* 見え方イメージ注釈（PC・スマホ共通） */}
+            <div className="border-b lg:border-b-0 lg:border-t border-neutral-200 bg-white px-3 py-1.5 text-[9.5px] text-neutral-500 leading-snug">
+              ※プレビューの見え方・柄の出方はイメージです。
+            </div>
           </div>
         </div>
 
@@ -3090,8 +3107,9 @@ export default function ZoriPage() {
                       <span className="font-semibold text-neutral-950 tabular-nums">{formatYen(totalPriceYen)}（税込）</span>
                     </div>
                     <div>台：{selectedDai.name}（{selectedSize.label} / {selectedSize.daiLengthCm}）</div>
-                    <div>鼻緒：{hanaoPatternOutput.patternLabel}・地 {formatColorShort(hanaoPattern.bgColor)}{hanaoPattern.patternType !== 'plain' ? '・柄 ' + formatColorShort(hanaoPattern.patternColor) : ''}</div>
+                    <div>鼻緒（{ZORI_HANAO_FABRIC_LABEL}）：{hanaoPatternOutput.patternLabel}・地 {formatColorShort(hanaoPattern.bgColor)}{hanaoPattern.patternType !== 'plain' ? '・柄 ' + formatColorShort(hanaoPattern.patternColor) : ''}</div>
                     <div>裏地：{formatPartColorShort(uraColor, allowedUraColors)} ／ ツボ：{formatPartColorShort(tsuboColor, allowedTsuboColors)}（固定）</div>
+                    <div className="text-[9.5px] text-neutral-500">納期約2ヶ月（年内ご注文→2月末 ／ 1月ご注文→3月末）</div>
                   </div>
                 </div>
               )}
@@ -3121,7 +3139,7 @@ export default function ZoriPage() {
           <div className="flex justify-end gap-3 text-[10.5px] text-neutral-500 px-1">
             <Link href="/" className="hover:text-neutral-950 underline underline-offset-2">帯 →</Link>
             <Link href="/kimono" className="hover:text-neutral-950 underline underline-offset-2">着物 →</Link>
-            <Link href="/haneri" className="hover:text-neutral-950 underline underline-offset-2">半襟 →</Link>
+            <Link href="/haneri" className="hover:text-neutral-950 underline underline-offset-2">半衿 →</Link>
             <Link href="/obiage" className="hover:text-neutral-950 underline underline-offset-2">帯揚げ →</Link>
           </div>
         </div>
@@ -3167,6 +3185,9 @@ export default function ZoriPage() {
                 stageView={stageView} maxRenderSize={1100} onImageError={markImageFailed}
               />
             </div>
+            <p className="mt-2.5 text-[10px] text-neutral-500 text-center">
+              ※プレビューの見え方・柄の出方はイメージです。
+            </p>
           </div>
         </div>
       )}
