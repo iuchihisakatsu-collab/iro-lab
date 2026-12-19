@@ -1,3 +1,4 @@
+// app/obiage/page.tsx
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -6,7 +7,16 @@ import Link from 'next/link';
 import LabHeader from '../components/LabHeader';
 import { TRADITIONAL_COLORS } from '../lib/constants';
 import { getColorByHex, isLightColor } from '../lib/colors';
-import { processMakeshopOrder } from '../lib/orders/makeshop';
+import {
+  generateDesignId,
+  resolveOrderBatchSchedule,
+  submitIroLabOrder,
+} from '../lib/orders/makeshop';
+import {
+  buildConfirmSheetImage,
+  loadImageElement,
+} from '../lib/orders/confirmSheet';
+import type { ConfirmSheetSpecLine } from '../lib/orders/confirmSheet';
 import {
   isPatternSyncEnabled,
   loadRecentColors,
@@ -112,7 +122,15 @@ interface SpecTokenPayload {
 
 // 再調整中は true にして画面上に「サイズ・位置調整」ボタンを表示（確定後に false に戻すと ?debug=1 専用になります）
 const ENABLE_ADJUST_UI_BUTTON = true;
-const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:obiage-adjust-draft:v1';
+// 裏面（#f7f6f2＋裏透け30%＋四角座標更新）を反映させるため v2 に更新
+const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:obiage-adjust-draft:v2';
+
+// MakeShop 帯揚げ商品ページ（環境変数 NEXT_PUBLIC_MAKESHOP_OBIAGE_URL 未設定時のフォールバック）
+const MAKESHOP_OBIAGE_FALLBACK_URL = 'https://store.gofukuyasan.com/view/item/000000007441';
+
+// 裏面（obiage01.png）の白生地ベース色と裏透け率初期値
+const BACK_FABRIC_BASE_HEX = '#f7f6f2';
+const INITIAL_BACK_BLEED_PCT = 30;
 
 // 画像全体の表示サイズ・位置（枠フィット初期値）
 const INITIAL_STAGE_VIEW: ObiageStageView = { zoom: 1.24, offsetX: 0, offsetY: 2 };
@@ -121,7 +139,7 @@ const INITIAL_STAGE_VIEW: ObiageStageView = { zoom: 1.24, offsetX: 0, offsetY: 2
 const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
   {
     id: 'back', shortLabel: '01 裏面', label: '折り返し裏（中央の裏）', filesLabel: 'obiage01.png',
-    quad: { tl: [68.0, 17.0], tr: [82.0, 19.0], br: [75.0, 32.0], bl: [64.0, 29.0] },
+    quad: { tl: [59.8, 19.5], tr: [69.2, 19.5], br: [69.2, 27.2], bl: [59.8, 27.2] },
     widthMm: 120, lengthMm: 120, scale: 100, texRot: 0, shiftX: 0, shiftY: 0, segments: 8, flatRot: 40,
   },
   {
@@ -135,7 +153,6 @@ const INITIAL_OBIAGE_GROUPS: ObiageLayerGroupSpec[] = [
     widthMm: 150, lengthMm: 440, scale: 100, texRot: 0, shiftX: 0, shiftY: 0, segments: 14, flatRot: 52,
   },
 ];
-const INITIAL_BACK_DESAT_PCT = 35;
 
 const HANDLE_EDIT_VIEW_SCALE = 0.72;
 const STAMP_SAMPLE_SERIAL = '202701-001';
@@ -272,11 +289,24 @@ function findClosestHoundstoothIndex(mm: number): number {
 }
 
 const cloneGroups = (groups: ObiageLayerGroupSpec[]): ObiageLayerGroupSpec[] =>
-  groups.map((g) => ({ ...g, quad: { tl: [g.quad.tl[0], g.quad.tl[1]], tr: [g.quad.tr[0], g.quad.tr[1]], br: [g.quad.br[0], g.quad.br[1]], bl: [g.quad.bl[0], g.quad.bl[1]] } }));
+  groups.map((g) => ({
+    ...g,
+    quad: {
+      tl: [g.quad.tl[0], g.quad.tl[1]],
+      tr: [g.quad.tr[0], g.quad.tr[1]],
+      br: [g.quad.br[0], g.quad.br[1]],
+      bl: [g.quad.bl[0], g.quad.bl[1]],
+    },
+  }));
+
 const withQuadCorner = (q: ObiageQuadCorners, key: QuadCornerKey, pt: [number, number]): ObiageQuadCorners => ({
   ...q,
-  [key]: [Math.round(Math.max(-30, Math.min(130, pt[0])) * 10) / 10, Math.round(Math.max(-30, Math.min(130, pt[1])) * 10) / 10],
+  [key]: [
+    Math.round(Math.max(-30, Math.min(130, pt[0])) * 10) / 10,
+    Math.round(Math.max(-30, Math.min(130, pt[1])) * 10) / 10,
+  ],
 });
+
 const fmtTuple = (pt: [number, number]): string => '[' + pt[0].toFixed(1) + ', ' + pt[1].toFixed(1) + ']';
 const fmtSignedDeg = (deg: number): string => {
   const r = Math.round(deg * 10) / 10;
@@ -286,10 +316,9 @@ const fmtSignedPct = (pct: number): string => {
   const r = Math.round(pct * 10) / 10;
   return (r > 0 ? '+' : '') + r.toFixed(1) + '%';
 };
-const createSerialId = (): string => 'IRO-OBG-' + String(Math.floor(1000 + Math.random() * 9000));
 const randomInt = (min: number, max: number): number => Math.floor(min + Math.random() * (max - min + 1));
 
-function formatAllAdjustAsCode(stageView: ObiageStageView, groups: ObiageLayerGroupSpec[], backDesatPct: number): string {
+function formatAllAdjustAsCode(stageView: ObiageStageView, groups: ObiageLayerGroupSpec[], backBleedPct: number): string {
   const lines = [
     'const INITIAL_STAGE_VIEW: ObiageStageView = {',
     '  zoom: ' + Number(stageView.zoom.toFixed(2)) + ',',
@@ -308,7 +337,8 @@ function formatAllAdjustAsCode(stageView: ObiageStageView, groups: ObiageLayerGr
     lines.push('  },');
   }
   lines.push('];');
-  lines.push('const INITIAL_BACK_DESAT_PCT = ' + Math.round(backDesatPct) + ';');
+  lines.push("const BACK_FABRIC_BASE_HEX = '" + BACK_FABRIC_BASE_HEX + "';");
+  lines.push('const INITIAL_BACK_BLEED_PCT = ' + Math.round(backBleedPct) + ';');
   return lines.join('\n');
 }
 
@@ -440,7 +470,13 @@ function buildHorizontalStripStyle(state: SharedPatternState, output: ObiagePatt
     svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rotSvg);
   }
   const px = Math.max(2, Math.min(36, Number((output.tileSizeMm * scale).toFixed(1))));
-  return { backgroundColor: output.bgColor, backgroundImage: 'url("' + svgDataUrl + '")', backgroundRepeat: 'repeat', backgroundPosition: 'center', backgroundSize: px + 'px ' + px + 'px' };
+  return {
+    backgroundColor: output.bgColor,
+    backgroundImage: 'url("' + svgDataUrl + '")',
+    backgroundRepeat: 'repeat',
+    backgroundPosition: 'center',
+    backgroundSize: px + 'px ' + px + 'px',
+  };
 }
 
 function computeHomography(quad: ObiageQuadCorners, width: number, height: number): HomographyMatrix {
@@ -511,25 +547,19 @@ function mapFabricPt(u: number, v: number, g: ObiageLayerGroupSpec, tileSizeMm: 
   return { x: (rx / effMm - g.shiftX / 100) * tilePx, y: (ry / effMm - g.shiftY / 100) * tilePx };
 }
 
-function applyBacksideDesaturation(ctx: CanvasRenderingContext2D, w: number, h: number, desatPct: number) {
-  if (desatPct <= 0) return;
-  const ratio = Math.max(0, Math.min(1, desatPct / 100));
-  const sat = 1 - ratio, veil = ratio * 0.14;
-  try {
-    const imgData = ctx.getImageData(0, 0, w, h);
-    const data = imgData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
-      const nr = luma + (r - luma) * sat, ng = luma + (g - luma) * sat, nb = luma + (b - luma) * sat;
-      data[i] = Math.round(nr + (248 - nr) * veil);
-      data[i + 1] = Math.round(ng + (248 - ng) * veil);
-      data[i + 2] = Math.round(nb + (248 - nb) * veil);
-    }
-    ctx.putImageData(imgData, 0, 0);
-  } catch {
-    ctx.save(); ctx.fillStyle = 'rgba(245,245,245,' + (ratio * 0.38).toFixed(2) + ')'; ctx.fillRect(0, 0, w, h); ctx.restore();
-  }
+/**
+ * 裏面（obiage01.png）を「白生地 #f7f6f2 ＋ 表柄の裏透け（bleedPct%）」で合成する
+ */
+function applyBacksideWhiteFabricBleed(ctx: CanvasRenderingContext2D, w: number, h: number, bleedPct: number) {
+  const clampedBleed = Math.max(0, Math.min(100, bleedPct)) / 100;
+  const fabricOpacity = 1 - clampedBleed; // 透け30%なら白生地 #f7f6f2 を70%重ねる
+  if (fabricOpacity <= 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.globalAlpha = fabricOpacity;
+  ctx.fillStyle = BACK_FABRIC_BASE_HEX;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
 }
 
 function pickMipCanvas(mips: HTMLCanvasElement[], targetTilePx: number): HTMLCanvasElement {
@@ -544,9 +574,12 @@ function drawPerspectiveLayer(p: {
   targetCtx: CanvasRenderingContext2D; scratch: HTMLCanvasElement; width: number; height: number;
   maskImg: HTMLImageElement; tileMips: HTMLCanvasElement[] | null; patternType: SharedPatternType;
   output: ObiagePatternOutput; group: ObiageLayerGroupSpec; fillMissingBg: boolean; perspEnabled: boolean;
-  isBack: boolean; backDesatPct: number; applyDesat: boolean; shadingOpacity: number; applyShading: boolean;
+  isBack: boolean; backBleedPct: number; applyBackBleed: boolean; shadingOpacity: number; applyShading: boolean;
 }) {
-  const { targetCtx, scratch, width, height, maskImg, tileMips, patternType, output, group, fillMissingBg, perspEnabled, isBack, backDesatPct, applyDesat, shadingOpacity, applyShading } = p;
+  const {
+    targetCtx, scratch, width, height, maskImg, tileMips, patternType, output, group,
+    fillMissingBg, perspEnabled, isBack, backBleedPct, applyBackBleed, shadingOpacity, applyShading,
+  } = p;
   if (scratch.width !== width) scratch.width = width;
   if (scratch.height !== height) scratch.height = height;
   const lCtx = scratch.getContext('2d');
@@ -610,7 +643,7 @@ function drawPerspectiveLayer(p: {
       lCtx.restore();
     }
   }
-  if (applyDesat && isBack && backDesatPct > 0) applyBacksideDesaturation(lCtx, width, height, backDesatPct);
+  if (applyBackBleed && isBack) applyBacksideWhiteFabricBleed(lCtx, width, height, backBleedPct);
   if (applyShading && shadingOpacity > 0) {
     lCtx.save(); lCtx.globalCompositeOperation = 'multiply'; lCtx.globalAlpha = shadingOpacity;
     lCtx.drawImage(maskImg, 0, 0, width, height); lCtx.restore();
@@ -650,10 +683,10 @@ async function createPatternTileMips(output: ObiagePatternOutput, baseSize: numb
 
 async function renderObiageCompositePngDataUrl(params: {
   layers: ObiageRenderLayer[]; groups: ObiageLayerGroupSpec[]; shadingOpacity: number;
-  backDesatPct: number; perspEnabled: boolean; maxSize: number; zoomCrop: boolean;
+  backBleedPct: number; perspEnabled: boolean; maxSize: number; zoomCrop: boolean;
   stageView: ObiageStageView;
 }): Promise<string> {
-  const { layers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize, zoomCrop, stageView } = params;
+  const { layers, groups, shadingOpacity, backBleedPct, perspEnabled, maxSize, zoomCrop, stageView } = params;
   const ordered = [...layers].sort((a, b) => a.z - b.z);
   const loadedImgs = await Promise.all(ordered.map((l) => loadImage(l.src)));
   const natW = loadedImgs[0]?.naturalWidth || 1000, natH = loadedImgs[0]?.naturalHeight || 1000;
@@ -678,8 +711,8 @@ async function renderObiageCompositePngDataUrl(params: {
       drawPerspectiveLayer({
         targetCtx: ctx, scratch, width: imgW, height: imgH, maskImg: loadedImgs[i], tileMips,
         patternType: layer.patternType, output: layer.output, group,
-        fillMissingBg: true, perspEnabled, isBack: layer.isBack, backDesatPct,
-        applyDesat: true, shadingOpacity, applyShading: true,
+        fillMissingBg: true, perspEnabled, isBack: layer.isBack, backBleedPct,
+        applyBackBleed: true, shadingOpacity, applyShading: true,
       });
     }
     const side = Math.max(imgW, imgH);
@@ -706,6 +739,197 @@ async function renderObiageCompositePngDataUrl(params: {
   }
 }
 
+/**
+ * 確認シート用の帯揚げ展開図（27×180cm・トリコロール比率・落款位置）をキャンバスに描画する
+ */
+async function renderObiageFlatDiagramCanvas(params: {
+  mode: ObiageMode;
+  blocks: TricolorBlocks;
+  outputs: Record<ObiageZoneId, ObiagePatternOutput>;
+  singlePattern: SharedPatternState;
+  singleOutput: ObiagePatternOutput;
+  stampEnabled: boolean;
+  stampPosition: PrintStampPosition;
+}): Promise<HTMLCanvasElement> {
+  const { mode, blocks, outputs, singlePattern, singleOutput, stampEnabled, stampPosition } = params;
+  const canvas = document.createElement('canvas');
+  canvas.width = 960;
+  canvas.height = 300;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const barX = 48;
+  const barY = 76;
+  const barW = 864;
+  const barH = 132;
+  const pxPerCm = barW / OBIAGE_TOTAL_LENGTH_CM; // 4.8 px/cm
+
+  const drawZone = async (x: number, w: number, state: SharedPatternState, output: ObiagePatternOutput) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, barY, w, barH);
+    ctx.clip();
+    ctx.fillStyle = output.bgColor;
+    ctx.fillRect(x, barY, w, barH);
+
+    if (state.patternType !== 'plain') {
+      try {
+        let svgUrl = output.svgDataUrl;
+        if (state.patternType === 'stripe' && state.stripeDir !== 'diagonal') {
+          const swappedDir: StripeDirection = state.stripeDir === 'vertical' ? 'horizontal' : 'vertical';
+          const rotSvg = generateStripeSvg({
+            direction: swappedDir, lineWidth: state.primaryMm, gap: state.secondaryMm,
+            bgColor: state.bgColor, stripeColor: state.patternColor,
+          });
+          svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rotSvg);
+        }
+        const tileImg = await loadImage(svgUrl);
+        const tilePx = Math.max(8, Math.min(84, (output.tileSizeMm / 10) * pxPerCm * 1.6));
+        const off = document.createElement('canvas');
+        const sz = Math.max(8, Math.round(tilePx));
+        off.width = sz;
+        off.height = sz;
+        const oCtx = off.getContext('2d');
+        if (oCtx) {
+          oCtx.fillStyle = output.bgColor;
+          oCtx.fillRect(0, 0, sz, sz);
+          oCtx.drawImage(tileImg, 0, 0, sz, sz);
+          const pat = ctx.createPattern(off, 'repeat');
+          if (pat) { ctx.fillStyle = pat; ctx.fillRect(x, barY, w, barH); }
+        }
+        off.width = 0; off.height = 0;
+      } catch {
+        // タイル描画に失敗した場合は地色表示のまま続行
+      }
+    }
+    ctx.restore();
+  };
+
+  if (mode === 'single') {
+    await drawZone(barX, barW, singlePattern, singleOutput);
+  } else {
+    const wA = OBIAGE_TRICOLOR_CM.sideA * pxPerCm;
+    const wC = OBIAGE_TRICOLOR_CM.center * pxPerCm;
+    const wB = OBIAGE_TRICOLOR_CM.sideB * pxPerCm;
+    await drawZone(barX, wA, blocks.sideA, outputs.sideA);
+    await drawZone(barX + wA, wC, blocks.center, outputs.center);
+    await drawZone(barX + wA + wC, wB, blocks.sideB, outputs.sideB);
+    ctx.strokeStyle = 'rgba(24,24,27,0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(barX + wA, barY);
+    ctx.lineTo(barX + wA, barY + barH);
+    ctx.moveTo(barX + wA + wC, barY);
+    ctx.lineTo(barX + wA + wC, barY + barH);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#18181b';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  // 落款プレート配置位置（端から3.0cm内側）
+  if (stampEnabled) {
+    const stampLongPx = DEFAULT_STAMP_WIDTH_CM * pxPerCm; // 幅27cm方向
+    const stampShortPx = DEFAULT_STAMP_HEIGHT_CM * pxPerCm; // 長さ180cm方向
+    const marginPx = DEFAULT_STAMP_MARGIN_END_CM * pxPerCm;
+    const sx = stampPosition === 'top' ? barX + marginPx : barX + barW - marginPx - stampShortPx;
+    const sy = barY + (barH - stampLongPx) / 2;
+    ctx.fillStyle = 'rgba(139,30,42,0.18)';
+    ctx.strokeStyle = '#8b1e2a';
+    ctx.lineWidth = 2;
+    ctx.fillRect(sx, sy, stampShortPx, stampLongPx);
+    ctx.strokeRect(sx, sy, stampShortPx, stampLongPx);
+    ctx.fillStyle = '#8b1e2a';
+    ctx.font = '700 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('落款位置', sx + stampShortPx / 2, barY - 8);
+  }
+
+  ctx.fillStyle = '#52525b';
+  ctx.font = '700 14px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(
+    mode === 'tricolor'
+      ? 'FLAT / 約 ' + OBIAGE_WIDTH_CM + ' × ' + OBIAGE_TOTAL_LENGTH_CM + ' cm（40 : 100 : 40 cm）'
+      : 'FLAT / 約 ' + OBIAGE_WIDTH_CM + ' × ' + OBIAGE_TOTAL_LENGTH_CM + ' cm（全面同柄）',
+    barX,
+    24
+  );
+
+  if (mode === 'single') {
+    ctx.fillStyle = '#18181b';
+    ctx.font = '700 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      '全面同柄：' + singleOutput.patternLabel + '（地：' + formatColorShort(singlePattern.bgColor) + '）',
+      barX + barW / 2,
+      barY + barH + 18
+    );
+  } else {
+    const segs = [
+      {
+        x: barX,
+        w: OBIAGE_TRICOLOR_CM.sideA * pxPerCm,
+        label: '端A ' + OBIAGE_TRICOLOR_CM.sideA + 'cm',
+        sub: outputs.sideA.patternLabel + '・' + formatColorShort(blocks.sideA.bgColor),
+      },
+      {
+        x: barX + OBIAGE_TRICOLOR_CM.sideA * pxPerCm,
+        w: OBIAGE_TRICOLOR_CM.center * pxPerCm,
+        label: '中央 ' + OBIAGE_TRICOLOR_CM.center + 'cm',
+        sub: outputs.center.patternLabel + '・' + formatColorShort(blocks.center.bgColor),
+      },
+      {
+        x: barX + (OBIAGE_TRICOLOR_CM.sideA + OBIAGE_TRICOLOR_CM.center) * pxPerCm,
+        w: OBIAGE_TRICOLOR_CM.sideB * pxPerCm,
+        label: '端B ' + OBIAGE_TRICOLOR_CM.sideB + 'cm',
+        sub: outputs.sideB.patternLabel + '・' + formatColorShort(blocks.sideB.bgColor),
+      },
+    ];
+    for (let i = 0; i < segs.length; i += 1) {
+      const seg = segs[i];
+      ctx.fillStyle = '#18181b';
+      ctx.font = '700 14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(seg.label, seg.x + seg.w / 2, barY + barH + 16);
+      ctx.fillStyle = '#52525b';
+      ctx.font = '400 12px sans-serif';
+      ctx.fillText(seg.sub, seg.x + seg.w / 2, barY + barH + 38);
+    }
+  }
+
+  return canvas;
+}
+
+function createNoStampCanvas(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = 520;
+  canvas.height = 150;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#fafafa';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#d4d4d8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+    ctx.fillStyle = '#3f3f46';
+    ctx.font = '700 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('落款プレート刻印：なし', canvas.width / 2, canvas.height / 2 - 14);
+    ctx.fillStyle = '#71717a';
+    ctx.font = '400 13px sans-serif';
+    ctx.fillText('全面に色・柄のみでお仕立てします', canvas.width / 2, canvas.height / 2 + 16);
+  }
+  return canvas;
+}
+
 function PatternGlyph({ type }: { type: SharedPatternType }) {
   if (type === 'plain') return <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true"><rect x="2" y="2" width="12" height="12" /></svg>;
   if (type === 'stripe') return <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="2" y="2" width="2" height="12" /><rect x="7" y="2" width="2" height="12" /><rect x="12" y="2" width="2" height="12" /></svg>;
@@ -717,10 +941,10 @@ function PatternGlyph({ type }: { type: SharedPatternType }) {
 }
 
 function ObiageWarpedCanvas({
-  maskImg, tileMips, layer, group, fillMissingBg, perspEnabled, maxRenderSize,
+  maskImg, tileMips, layer, group, fillMissingBg, perspEnabled, maxRenderSize, backBleedPct,
 }: {
   maskImg: HTMLImageElement; tileMips: HTMLCanvasElement[] | null; layer: ObiageRenderLayer;
-  group: ObiageLayerGroupSpec; fillMissingBg: boolean; perspEnabled: boolean; maxRenderSize: number;
+  group: ObiageLayerGroupSpec; fillMissingBg: boolean; perspEnabled: boolean; maxRenderSize: number; backBleedPct: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const scratchRef = useRef<HTMLCanvasElement | null>(null);
@@ -739,11 +963,11 @@ function ObiageWarpedCanvas({
       drawPerspectiveLayer({
         targetCtx: ctx, scratch: scratchRef.current as HTMLCanvasElement, width: targetW, height: targetH,
         maskImg, tileMips, patternType: layer.patternType, output: layer.output, group,
-        fillMissingBg, perspEnabled, isBack: false, backDesatPct: 0, applyDesat: false, shadingOpacity: 0, applyShading: false,
+        fillMissingBg, perspEnabled, isBack: layer.isBack, backBleedPct, applyBackBleed: true, shadingOpacity: 0, applyShading: false,
       });
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, [maskImg, tileMips, layer.patternType, layer.output, group, fillMissingBg, perspEnabled, maxRenderSize]);
+  }, [maskImg, tileMips, layer.patternType, layer.output, layer.isBack, group, fillMissingBg, perspEnabled, maxRenderSize, backBleedPct]);
   return <canvas ref={canvasRef} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-contain" />;
 }
 
@@ -822,20 +1046,19 @@ function ObiageQuadOverlay({
 }
 
 function ObiagePreviewStage({
-  layers, groups, maskImages, tileMipCache, shadingOpacity, backDesatPct, perspEnabled,
+  layers, groups, maskImages, tileMipCache, shadingOpacity, backBleedPct, perspEnabled,
   isolateGroupId, showMeshOverlay, handleEditZoomOut, showFrameGuide,
   activeGroupId, onSelectGroup, onUpdateCorner, stageView, maxRenderSize, onImageError,
 }: {
   layers: ObiageRenderLayer[]; groups: ObiageLayerGroupSpec[]; maskImages: Record<string, HTMLImageElement>;
-  tileMipCache: Record<string, HTMLCanvasElement[]>; shadingOpacity: number; backDesatPct: number; perspEnabled: boolean;
+  tileMipCache: Record<string, HTMLCanvasElement[]>; shadingOpacity: number; backBleedPct: number; perspEnabled: boolean;
   isolateGroupId: ObiageLayerGroupId | null; showMeshOverlay: boolean; handleEditZoomOut: boolean; showFrameGuide: boolean;
   activeGroupId: ObiageLayerGroupId; onSelectGroup: (id: ObiageLayerGroupId) => void;
   onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => void;
   stageView: ObiageStageView; maxRenderSize: number; onImageError: (src: string) => void;
 }) {
   const ordered = useMemo(() => [...layers].sort((a, b) => a.z - b.z), [layers]);
-  const satFactor = Math.max(0, 1 - backDesatPct / 100);
-  const backVeilOpacity = (backDesatPct / 100) * 0.14;
+  const bleedOpacity = Math.max(0, Math.min(1, backBleedPct / 100));
   const imageAspect = useMemo(() => {
     const sample = maskImages[OBIAGE_IMAGES.rightBase] ?? Object.values(maskImages)[0];
     if (!sample || !sample.naturalWidth || !sample.naturalHeight) return 1;
@@ -859,27 +1082,37 @@ function ObiagePreviewStage({
               WebkitMaskImage: maskUrl, maskImage: maskUrl, WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat',
               WebkitMaskPosition: 'center', maskPosition: 'center', WebkitMaskSize: 'contain', maskSize: 'contain',
             };
-            const backFilterStyle: CSSProperties | undefined =
-              layer.isBack && backDesatPct > 0
-                ? { filter: 'saturate(' + satFactor.toFixed(2) + ') brightness(' + (1 + backVeilOpacity * 0.35).toFixed(2) + ')' }
-                : undefined;
             const tilePct = ((layer.output.tileSizeMm * (group.scale / 100)) / (OBIAGE_LOGICAL_WIDTH_MM * 2.5)) * 100;
             return (
               <div key={layer.id} className="pointer-events-none absolute inset-0 h-full w-full transition-opacity" style={{ zIndex: layer.z, opacity: isolateGroupId && isolateGroupId !== layer.groupId ? 0.15 : 1 }}>
                 {showMeshOverlay && <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-25" style={{ ...maskStyle, backgroundColor: '#737373' }} />}
                 {canDrawCanvas && maskImg ? (
-                  <div className="pointer-events-none absolute inset-0 h-full w-full" style={backFilterStyle}>
-                    <ObiageWarpedCanvas maskImg={maskImg} tileMips={tileMips} layer={layer} group={group} fillMissingBg={!showMeshOverlay} perspEnabled={perspEnabled} maxRenderSize={maxRenderSize} />
-                    {layer.isBack && backVeilOpacity > 0 && <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" style={{ ...maskStyle, backgroundColor: '#f8f8f8', opacity: backVeilOpacity }} />}
+                  <div className="pointer-events-none absolute inset-0 h-full w-full">
+                    <ObiageWarpedCanvas
+                      maskImg={maskImg} tileMips={tileMips} layer={layer} group={group}
+                      fillMissingBg={!showMeshOverlay} perspEnabled={perspEnabled}
+                      maxRenderSize={maxRenderSize} backBleedPct={backBleedPct}
+                    />
                   </div>
                 ) : (
-                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden" style={{ ...maskStyle, ...backFilterStyle }}>
-                    <div style={layer.patternType === 'plain' ? { width: '100%', height: '100%', backgroundColor: layer.output.bgColor } : {
-                      position: 'absolute', top: '-75%', left: '-75%', width: '250%', height: '250%',
-                      backgroundColor: layer.output.bgColor, backgroundImage: 'url("' + layer.output.svgDataUrl + '")',
-                      backgroundRepeat: 'repeat', backgroundPosition: 'center', backgroundSize: tilePct.toFixed(4) + '% auto',
-                      transform: 'rotate(' + (group.flatRot + group.texRot) + 'deg) translate(' + (group.shiftX * 0.4) + '%, ' + (group.shiftY * 0.4) + '%)',
-                    }} />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden"
+                    style={{ ...maskStyle, backgroundColor: layer.isBack ? BACK_FABRIC_BASE_HEX : undefined }}
+                  >
+                    <div
+                      style={
+                        layer.patternType === 'plain'
+                          ? { width: '100%', height: '100%', backgroundColor: layer.output.bgColor, opacity: layer.isBack ? bleedOpacity : 1 }
+                          : {
+                              position: 'absolute', top: '-75%', left: '-75%', width: '250%', height: '250%',
+                              backgroundColor: layer.output.bgColor, backgroundImage: 'url("' + layer.output.svgDataUrl + '")',
+                              backgroundRepeat: 'repeat', backgroundPosition: 'center', backgroundSize: tilePct.toFixed(4) + '% auto',
+                              transform: 'rotate(' + (group.flatRot + group.texRot) + 'deg) translate(' + (group.shiftX * 0.4) + '%, ' + (group.shiftY * 0.4) + '%)',
+                              opacity: layer.isBack ? bleedOpacity : 1,
+                            }
+                      }
+                    />
                   </div>
                 )}
                 <img src={layer.src} alt="" aria-hidden="true" onError={() => onImageError(layer.src)} className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={{ mixBlendMode: 'multiply', opacity: shadingOpacity }} />
@@ -976,20 +1209,20 @@ function TricolorDiagramCard({
 
 function ObiageFullAdjustPanel({
   adjustSubTab, onChangeSubTab, stageView, onUpdateStageView,
-  groups, backDesatPct, activeGroupId, isolateActive, perspEnabled, handleZoomOut, copyGroupFeedback,
+  groups, backBleedPct, activeGroupId, isolateActive, perspEnabled, handleZoomOut, copyGroupFeedback,
   onSelectGroup, onToggleIsolate, onTogglePersp, onToggleHandleZoomOut,
-  onApplyTestPattern, onUpdateCorner, onUpdateField, onUpdateBackDesat, onCopyCode, onResetAll, onClose,
+  onApplyTestPattern, onUpdateCorner, onUpdateField, onUpdateBackBleed, onCopyCode, onResetAll, onClose,
 }: {
   adjustSubTab: AdjustSubTab; onChangeSubTab: (t: AdjustSubTab) => void;
   stageView: ObiageStageView; onUpdateStageView: (patch: Partial<ObiageStageView>) => void;
-  groups: ObiageLayerGroupSpec[]; backDesatPct: number; activeGroupId: ObiageLayerGroupId;
+  groups: ObiageLayerGroupSpec[]; backBleedPct: number; activeGroupId: ObiageLayerGroupId;
   isolateActive: boolean; perspEnabled: boolean; handleZoomOut: boolean; copyGroupFeedback: 'idle' | 'copied' | 'error';
   onSelectGroup: (id: ObiageLayerGroupId) => void; onToggleIsolate: () => void;
   onTogglePersp: (v: boolean) => void; onToggleHandleZoomOut: () => void;
   onApplyTestPattern: (kind: 'stripe' | 'checker' | 'houndstooth') => void;
   onUpdateCorner: (id: ObiageLayerGroupId, key: QuadCornerKey, pt: [number, number]) => void;
   onUpdateField: (id: ObiageLayerGroupId, field: GroupFieldKey, value: number) => void;
-  onUpdateBackDesat: (v: number) => void; onCopyCode: () => void; onResetAll: () => void; onClose: () => void;
+  onUpdateBackBleed: (v: number) => void; onCopyCode: () => void; onResetAll: () => void; onClose: () => void;
 }) {
   const g = groups.find((item) => item.id === activeGroupId) ?? groups[0];
   const sliders: Array<{ field: GroupFieldKey; label: string; min: number; max: number; step: number; fmt: (v: number) => string }> = [
@@ -1098,8 +1331,8 @@ function ObiageFullAdjustPanel({
               <div className="mt-1.5 flex gap-1">{QUICK_ROT_DEGREES.map((deg) => <button key={deg} type="button" onClick={() => onUpdateField(g.id, 'texRot', deg)} className="flex-1 py-0.5 font-mono text-[9.5px] border border-neutral-200 bg-white">{fmtSignedDeg(deg)}</button>)}</div>
             </div>
             <div className="col-span-2">
-              <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>01 裏面彩度ダウン</span><span className="font-mono text-neutral-900">-{Math.round(backDesatPct)}%</span></div>
-              <input type="range" min="0" max="85" step="5" value={backDesatPct} onChange={(e) => onUpdateBackDesat(Number(e.target.value))} className="lab-slider" />
+              <div className="flex justify-between text-[9.5px] text-neutral-500 mb-1"><span>01 裏面 裏透け率（白生地 {BACK_FABRIC_BASE_HEX}）</span><span className="font-mono text-neutral-900">透け {Math.round(backBleedPct)}%</span></div>
+              <input type="range" min="0" max="100" step="5" value={backBleedPct} onChange={(e) => onUpdateBackBleed(Number(e.target.value))} className="lab-slider" />
             </div>
           </div>
         </div>
@@ -1236,14 +1469,14 @@ export default function ObiagePage() {
   const [stageView, setStageView] = useState<ObiageStageView>({ ...INITIAL_STAGE_VIEW });
   const [groups, setGroups] = useState<ObiageLayerGroupSpec[]>(() => cloneGroups(INITIAL_OBIAGE_GROUPS));
   const [perspEnabled, setPerspEnabled] = useState<boolean>(true);
-  const [backDesatPct, setBackDesatPct] = useState<number>(INITIAL_BACK_DESAT_PCT);
+  const [backBleedPct, setBackBleedPct] = useState<number>(INITIAL_BACK_BLEED_PCT);
   const [shadingMode, setShadingMode] = useState<ShadingMode>('weak');
 
   const [debugAllowed, setDebugAllowed] = useState<boolean>(ENABLE_ADJUST_UI_BUTTON);
   const [showAdjustPanel, setShowAdjustPanel] = useState<boolean>(false);
   const [adjustSubTab, setAdjustSubTab] = useState<AdjustSubTab>('stage');
   const [handleZoomOut, setHandleZoomOut] = useState<boolean>(true);
-  const [activeGroupId, setActiveGroupId] = useState<ObiageLayerGroupId>('right');
+  const [activeGroupId, setActiveGroupId] = useState<ObiageLayerGroupId>('back');
   const [isolateActive, setIsolateActive] = useState<boolean>(false);
   const [draftHydrated, setDraftHydrated] = useState<boolean>(false);
   const [isPrintMode, setIsPrintMode] = useState<boolean>(false);
@@ -1278,23 +1511,30 @@ export default function ObiagePage() {
   const [printMessage, setPrintMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitResult, setSubmitResult] = useState<{ message: string; redirectUrl?: string } | null>(null);
+  const [submitResult, setSubmitResult] = useState<{
+    message: string;
+    designId: string;
+    sheetImageUrl: string;
+    redirectUrl?: string;
+    batchSchedule: string;
+  } | null>(null);
 
   const copyTimerRef = useRef<number | null>(null);
   const groupCopyTimerRef = useRef<number | null>(null);
   const blurTimerRef = useRef<number | null>(null);
   const printDims = useMemo(() => getPrintDimensions('obiage'), []);
+  const currentBatchSchedule = useMemo(() => resolveOrderBatchSchedule(), []);
 
   const markImageFailed = useCallback((src: string) => setFailedSrcs((p) => (p[src] ? p : { ...p, [src]: true })), []);
 
   useEffect(() => {
-    setSerialNumber(createSerialId());
+    setSerialNumber(generateDesignId('obiage'));
     setRecentColors(loadRecentColors());
     if (typeof window !== 'undefined') {
       try {
         const rawDraft = window.localStorage.getItem(ADJUST_DRAFT_STORAGE_KEY);
         if (rawDraft) {
-          const parsed = JSON.parse(rawDraft) as { stageView?: ObiageStageView; groups?: ObiageLayerGroupSpec[]; backDesatPct?: number; };
+          const parsed = JSON.parse(rawDraft) as { stageView?: ObiageStageView; groups?: ObiageLayerGroupSpec[]; backBleedPct?: number };
           if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
             setStageView({
               zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
@@ -1303,7 +1543,7 @@ export default function ObiagePage() {
             });
           }
           if (Array.isArray(parsed.groups) && parsed.groups.length === INITIAL_OBIAGE_GROUPS.length) setGroups(cloneGroups(parsed.groups));
-          if (typeof parsed.backDesatPct === 'number') setBackDesatPct(parsed.backDesatPct);
+          if (typeof parsed.backBleedPct === 'number') setBackBleedPct(Math.max(0, Math.min(100, parsed.backBleedPct)));
         }
       } catch {}
       setDraftHydrated(true);
@@ -1362,8 +1602,8 @@ export default function ObiagePage() {
 
   useEffect(() => {
     if (!draftHydrated || typeof window === 'undefined') return;
-    try { window.localStorage.setItem(ADJUST_DRAFT_STORAGE_KEY, JSON.stringify({ stageView, groups, backDesatPct })); } catch {}
-  }, [draftHydrated, stageView, groups, backDesatPct]);
+    try { window.localStorage.setItem(ADJUST_DRAFT_STORAGE_KEY, JSON.stringify({ stageView, groups, backBleedPct })); } catch {}
+  }, [draftHydrated, stageView, groups, backBleedPct]);
 
   useEffect(() => subscribeSharedPattern(() => {}), []);
 
@@ -1449,7 +1689,7 @@ export default function ObiagePage() {
     }
     const url = renderPrintStampPreviewDataUrl({
       itemId: 'obiage',
-      serialNumber: formalSerial.trim() || (isPrintMode ? serialNumber || 'IRO-OBG' : STAMP_SAMPLE_SERIAL),
+      serialNumber: formalSerial.trim() || (isPrintMode ? serialNumber || 'IRO-OB' : STAMP_SAMPLE_SERIAL),
       targetBandBgColor: stampTargetBgColor,
       stamp: {
         enabled: true,
@@ -1473,22 +1713,25 @@ export default function ObiagePage() {
     ? (stampPosition === 'top' ? '上端側（端A）' : '下端側（端B）')
     : (stampPosition === 'top' ? '上端側' : '下端側');
 
-  const buildSpecUrl = useCallback((): string => {
-    const token = encodeSpecToken({
-      m: mode === 'single' ? 's' : 't',
-      a: tricolorBlocks.sideA, c: tricolorBlocks.center, b: tricolorBlocks.sideB, s: singlePattern,
-      t: trimmedTitle, id: serialNumber || 'IRO-OBG',
-      se: stampEnabled ? 1 : 0, st: stampTheme, sp: stampPosition,
-    });
+  const buildSpecToken = useCallback((designId: string): string => encodeSpecToken({
+    m: mode === 'single' ? 's' : 't',
+    a: tricolorBlocks.sideA, c: tricolorBlocks.center, b: tricolorBlocks.sideB, s: singlePattern,
+    t: trimmedTitle, id: designId,
+    se: stampEnabled ? 1 : 0, st: stampTheme, sp: stampPosition,
+  }), [mode, tricolorBlocks, singlePattern, trimmedTitle, stampEnabled, stampTheme, stampPosition]);
+
+  const buildSpecUrl = useCallback((designId?: string): string => {
+    const token = buildSpecToken(designId || serialNumber || 'IRO-OB');
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     return origin + '/obiage?print=1&spec=' + token;
-  }, [mode, tricolorBlocks, singlePattern, trimmedTitle, serialNumber, stampEnabled, stampTheme, stampPosition]);
+  }, [buildSpecToken, serialNumber]);
 
   const fullSpecSummary = useMemo(() => {
     const sizeLine = '原稿サイズ: ' + OBIAGE_WIDTH_CM + ' × ' + OBIAGE_TOTAL_LENGTH_CM + ' cm（縦長 / 150dpi: ' + printDims.widthPx + ' × ' + printDims.heightPx + ' px）';
     const stampLine = stampEnabled
       ? '落款プレート刻印: あり（無料 / ' + stampPosLabel + '・' + stampThemeLabel + ' / ' + DEFAULT_STAMP_WIDTH_CM.toFixed(1) + '×' + DEFAULT_STAMP_HEIGHT_CM.toFixed(1) + 'cm）'
       : '落款プレート刻印: なし';
+    const backLine = '裏面（01）: 白生地 ' + BACK_FABRIC_BASE_HEX + ' ＋ 裏透け ' + Math.round(backBleedPct) + '%';
     const lines = mode === 'tricolor'
       ? [
           'アイテム: 帯揚げ（トリコロール / 比率 ' + OBIAGE_TRICOLOR_CM.sideA + ' : ' + OBIAGE_TRICOLOR_CM.center + ' : ' + OBIAGE_TRICOLOR_CM.sideB + ' cm）',
@@ -1496,12 +1739,12 @@ export default function ObiagePage() {
           '【端A（' + OBIAGE_TRICOLOR_CM.sideA + 'cm）】\n' + tricolorOutputs.sideA.specSummary,
           '【中央（' + OBIAGE_TRICOLOR_CM.center + 'cm）】\n' + tricolorOutputs.center.specSummary,
           '【端B（' + OBIAGE_TRICOLOR_CM.sideB + 'cm）】\n' + tricolorOutputs.sideB.specSummary,
-          '裏面（01）: 中央柄の裏面表現（彩度 -' + Math.round(backDesatPct) + '%）',
+          backLine,
         ]
-      : ['アイテム: 帯揚げ（単体）', sizeLine, stampLine, singleOutput.specSummary];
+      : ['アイテム: 帯揚げ（全面同柄）', sizeLine, stampLine, singleOutput.specSummary, backLine];
     if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
-  }, [mode, tricolorOutputs, singleOutput, backDesatPct, memo, printDims, stampEnabled, stampPosLabel, stampThemeLabel]);
+  }, [mode, tricolorOutputs, singleOutput, backBleedPct, memo, printDims, stampEnabled, stampPosLabel, stampThemeLabel]);
 
   const publishShared = (pat: SharedPatternState) => {
     if (isPatternSyncEnabled()) saveSharedPattern(pat, 'obiage');
@@ -1572,11 +1815,11 @@ export default function ObiagePage() {
     else setTricolorBlocks({ sideA: { ...base, patternColor: '#b94047' }, center: base, sideB: { ...base, patternColor: '#223a70' } });
   };
   const handleResetAllAdjust = () => {
-    setStageView({ ...INITIAL_STAGE_VIEW }); setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS)); setBackDesatPct(INITIAL_BACK_DESAT_PCT);
+    setStageView({ ...INITIAL_STAGE_VIEW }); setGroups(cloneGroups(INITIAL_OBIAGE_GROUPS)); setBackBleedPct(INITIAL_BACK_BLEED_PCT);
     if (typeof window !== 'undefined') { try { window.localStorage.removeItem(ADJUST_DRAFT_STORAGE_KEY); } catch {} }
   };
   const handleCopyGroupCode = async () => {
-    try { await navigator.clipboard.writeText(formatAllAdjustAsCode(stageView, groups, backDesatPct)); setCopyGroupFeedback('copied'); }
+    try { await navigator.clipboard.writeText(formatAllAdjustAsCode(stageView, groups, backBleedPct)); setCopyGroupFeedback('copied'); }
     catch { setCopyGroupFeedback('error'); }
     if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
     groupCopyTimerRef.current = window.setTimeout(() => setCopyGroupFeedback('idle'), 3000);
@@ -1586,7 +1829,7 @@ export default function ObiagePage() {
   };
 
   const handleCopySpec = async () => {
-    try { await navigator.clipboard.writeText('ID: ' + (serialNumber || 'IRO-OBG') + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl()); setCopyFeedback('copied'); }
+    try { await navigator.clipboard.writeText('ID: ' + (serialNumber || 'IRO-OB') + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl()); setCopyFeedback('copied'); }
     catch { setCopyFeedback('error'); }
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     copyTimerRef.current = window.setTimeout(() => setCopyFeedback('idle'), 2500);
@@ -1594,8 +1837,8 @@ export default function ObiagePage() {
   const handleDownloadPreviewPng = async () => {
     setIsExporting(true); setSubmitError(null);
     try {
-      const url = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize: 1200, zoomCrop: true, stageView });
-      const a = document.createElement('a'); a.href = url; a.download = (serialNumber || 'IRO-OBG') + '_preview.png';
+      const url = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backBleedPct, perspEnabled, maxSize: 1200, zoomCrop: true, stageView });
+      const a = document.createElement('a'); a.href = url; a.download = (serialNumber || 'IRO-OB') + '_preview.png';
       document.body.appendChild(a); a.click(); a.remove();
     } catch (e: unknown) { setSubmitError(e instanceof Error ? e.message : '画像の保存に失敗しました。'); }
     finally { setIsExporting(false); }
@@ -1603,7 +1846,7 @@ export default function ObiagePage() {
   const handleExportPrintPng = async () => {
     setIsPrinting(true); setPrintMessage(null);
     try {
-      const fallbackId = serialNumber || 'IRO-OBG';
+      const fallbackId = serialNumber || 'IRO-OB';
       const usedSerial = formalSerial.trim() || fallbackId;
       const d = await exportObiagePrintPng({ input: printInput, serialNumber: fallbackId, stamp: exportStampOptions });
       setPrintMessage({
@@ -1615,7 +1858,7 @@ export default function ObiagePage() {
   };
   const handleExportPrintSvg = () => {
     try {
-      const fallbackId = serialNumber || 'IRO-OBG';
+      const fallbackId = serialNumber || 'IRO-OB';
       const usedSerial = formalSerial.trim() || fallbackId;
       const d = exportObiagePrintSvg({ input: printInput, serialNumber: fallbackId, stamp: exportStampOptions });
       setPrintMessage({
@@ -1624,18 +1867,143 @@ export default function ObiagePage() {
       });
     } catch (e: unknown) { setPrintMessage({ kind: 'err', text: e instanceof Error ? e.message : '原寸SVGの出力に失敗しました。' }); }
   };
+
   const handleSubmitOrder = async () => {
     setIsSubmitting(true); setSubmitError(null); setSubmitResult(null);
+    let flatCanvas: HTMLCanvasElement | null = null;
+    let noStampCanvas: HTMLCanvasElement | null = null;
     try {
-      const id = serialNumber || createSerialId();
+      const id = serialNumber || generateDesignId('obiage');
       if (!serialNumber) setSerialNumber(id);
-      const imageUrl = await renderObiageCompositePngDataUrl({ layers: renderLayers, groups, shadingOpacity, backDesatPct, perspEnabled, maxSize: 800, zoomCrop: true, stageView });
-      const summaryWithPrint = fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl();
-      const res = await processMakeshopOrder({ title: trimmedTitle, serialNumber: id, imageUrl, itemType: 'obiage', creationMode: 'geometric', specSummary: summaryWithPrint });
-      if (!res.success) throw new Error(res.message || 'データ送信に失敗しました。');
-      setSubmitResult({ message: res.message || '工房へのデータ送信が完了しました。仕様テキストはクリップボードにもコピーされています。', redirectUrl: res.redirectUrl });
-    } catch (e: unknown) { setSubmitError(e instanceof Error ? e.message : 'データ送信処理に失敗しました。'); }
-    finally { setIsSubmitting(false); }
+
+      // 1. 立体プレビュー合成（白生地 #f7f6f2＋裏透け30% 反映済み）
+      const previewDataUrl = await renderObiageCompositePngDataUrl({
+        layers: renderLayers, groups, shadingOpacity, backBleedPct, perspEnabled,
+        maxSize: 900, zoomCrop: true, stageView,
+      });
+      const previewImg = await loadImageElement(previewDataUrl);
+
+      // 2. 展開図キャンバス（27×180cm・落款位置枠つき）
+      flatCanvas = await renderObiageFlatDiagramCanvas({
+        mode, blocks: tricolorBlocks, outputs: tricolorOutputs,
+        singlePattern, singleOutput, stampEnabled, stampPosition,
+      });
+
+      // 3. 落款見本（刻印あり時はプレビューPNG、なし時は明示キャンバス）
+      let hankoSource: CanvasImageSource | null = null;
+      if (stampEnabled) {
+        const sampleStampUrl = renderPrintStampPreviewDataUrl({
+          itemId: 'obiage',
+          serialNumber: formalSerial.trim() || STAMP_SAMPLE_SERIAL,
+          targetBandBgColor: stampTargetBgColor,
+          stamp: {
+            enabled: true,
+            formalSerial: formalSerial.trim() || STAMP_SAMPLE_SERIAL,
+            title: trimmedTitle,
+            prodYearMonth: prodYearMonth.trim() || STAMP_SAMPLE_YM,
+            position: stampPosition,
+            theme: stampTheme,
+          },
+          previewDpi: 150,
+        });
+        if (sampleStampUrl) {
+          hankoSource = await loadImageElement(sampleStampUrl);
+        }
+      } else {
+        noStampCanvas = createNoStampCanvas();
+        hankoSource = noStampCanvas;
+      }
+
+      // 4. 軽量「確認シートPNG」を生成（上限超過時は自動でJPEG軽量化）
+      const specLines: ConfirmSheetSpecLine[] = mode === 'tricolor'
+        ? [
+            { label: '端A (40cm)', value: tricolorOutputs.sideA.patternLabel + ' / 地:' + formatColorShort(tricolorBlocks.sideA.bgColor) + (tricolorBlocks.sideA.patternType !== 'plain' ? '・柄:' + formatColorShort(tricolorBlocks.sideA.patternColor) : '') },
+            { label: '中央 (100cm)', value: tricolorOutputs.center.patternLabel + ' / 地:' + formatColorShort(tricolorBlocks.center.bgColor) + (tricolorBlocks.center.patternType !== 'plain' ? '・柄:' + formatColorShort(tricolorBlocks.center.patternColor) : '') },
+            { label: '端B (40cm)', value: tricolorOutputs.sideB.patternLabel + ' / 地:' + formatColorShort(tricolorBlocks.sideB.bgColor) + (tricolorBlocks.sideB.patternType !== 'plain' ? '・柄:' + formatColorShort(tricolorBlocks.sideB.patternColor) : '') },
+            { label: '裏面 (01)', value: '白生地 ' + BACK_FABRIC_BASE_HEX + ' ＋ 裏透け ' + Math.round(backBleedPct) + '%' },
+            { label: '配送方法', value: 'クリックポスト（第1回送料無料・代引き不可）' },
+          ]
+        : [
+            { label: '柄種', value: singleOutput.patternLabel },
+            { label: '地色', value: formatColorSpec(singlePattern.bgColor) },
+            ...(singlePattern.patternType !== 'plain' ? [{ label: '柄色', value: formatColorSpec(singlePattern.patternColor) }] : []),
+            { label: '裏面 (01)', value: '白生地 ' + BACK_FABRIC_BASE_HEX + ' ＋ 裏透け ' + Math.round(backBleedPct) + '%' },
+            { label: '配送方法', value: 'クリックポスト（第1回送料無料・代引き不可）' },
+          ];
+
+      const sheet = await buildConfirmSheetImage({
+        itemType: 'obiage',
+        designId: id,
+        title: trimmedTitle,
+        layoutLabel: mode === 'tricolor' ? 'トリコロール（40:100:40cm）' : '全面同柄',
+        dimensions: OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm',
+        priceTaxIncluded: '6,600円（税込）',
+        hankoText: stampEnabled ? trimmedTitle + '（' + stampPosLabel + '・' + stampThemeLabel + '）' : 'なし',
+        batchSchedule: currentBatchSchedule,
+        specLines,
+        previewSource: previewImg,
+        previewCaption: '立体プレビュー（裏面：白生地 ' + BACK_FABRIC_BASE_HEX + '＋裏透け' + Math.round(backBleedPct) + '%）',
+        flatSource: flatCanvas,
+        flatCaption: '展開図（約' + OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm' + (mode === 'tricolor' ? ' / 40:100:40' : '') + '）',
+        hankoSource,
+        hankoCaption: stampEnabled
+          ? '落款プレート見本（' + DEFAULT_STAMP_WIDTH_CM.toFixed(1) + '×' + DEFAULT_STAMP_HEIGHT_CM.toFixed(1) + 'cm／端から' + DEFAULT_STAMP_MARGIN_END_CM.toFixed(1) + 'cm内側）'
+          : '落款プレート（刻印なし）',
+        note: memo.trim() || undefined,
+      });
+
+      // 5. Vercel Blob（Public）保存 → Resend 工房通知 → MakeShop URL生成
+      const token = buildSpecToken(id);
+      const printUrl = buildSpecUrl(id);
+      const order = await submitIroLabOrder({
+        itemType: 'obiage',
+        title: trimmedTitle,
+        designId: id,
+        sheetBlob: sheet.blob,
+        specParam: token,
+        printUrl,
+        specSummary: fullSpecSummary,
+        layoutLabel: mode === 'tricolor' ? 'トリコロール（40:100:40cm）' : '全面同柄',
+        dimensions: OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm',
+        priceTaxIncluded: '6,600円（税込）',
+        hankoText: stampEnabled ? trimmedTitle + ' / ' + stampPosLabel + '・' + stampThemeLabel : 'なし',
+        note: memo.trim() || undefined,
+        makeshopBaseUrl: process.env.NEXT_PUBLIC_MAKESHOP_OBIAGE_URL || MAKESHOP_OBIAGE_FALLBACK_URL,
+        details: mode === 'tricolor'
+          ? {
+              '端A（40cm）': tricolorOutputs.sideA.patternLabel + ' / ' + formatColorShort(tricolorBlocks.sideA.bgColor),
+              '中央（100cm）': tricolorOutputs.center.patternLabel + ' / ' + formatColorShort(tricolorBlocks.center.bgColor),
+              '端B（40cm）': tricolorOutputs.sideB.patternLabel + ' / ' + formatColorShort(tricolorBlocks.sideB.bgColor),
+              '裏面表現': '白生地 ' + BACK_FABRIC_BASE_HEX + '＋裏透け' + Math.round(backBleedPct) + '%',
+              '配送': 'クリックポスト（第1回予約分送料無料・代引き不可）',
+            }
+          : {
+              '柄': singleOutput.patternLabel,
+              '地色': formatColorSpec(singlePattern.bgColor),
+              '裏面表現': '白生地 ' + BACK_FABRIC_BASE_HEX + '＋裏透け' + Math.round(backBleedPct) + '%',
+              '配送': 'クリックポスト（第1回予約分送料無料・代引き不可）',
+            },
+        requireEmailSuccess: true,
+      });
+
+      try {
+        await navigator.clipboard.writeText('ID: ' + order.designId + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary + '\nプリント出力URL: ' + order.printUrl);
+      } catch {}
+
+      setSubmitResult({
+        designId: order.designId,
+        sheetImageUrl: order.sheetImageUrl,
+        redirectUrl: order.makeshopUrl || undefined,
+        batchSchedule: order.batchSchedule,
+        message: '確認シートの保存と工房へのメール送信が完了しました。\n下のボタンから注文画面へ進むと、デザインID（' + order.designId + '）が自動入力されます。',
+      });
+    } catch (e: unknown) {
+      setSubmitError(e instanceof Error ? e.message : 'データ送信処理に失敗しました。');
+    } finally {
+      if (flatCanvas) { flatCanvas.width = 0; flatCanvas.height = 0; }
+      if (noStampCanvas) { noStampCanvas.width = 0; noStampCanvas.height = 0; }
+      setIsSubmitting(false);
+    }
   };
 
   const handleSelectZone = (z: ObiageZoneId) => {
@@ -1673,13 +2041,13 @@ export default function ObiagePage() {
     <ObiageFullAdjustPanel
       adjustSubTab={adjustSubTab} onChangeSubTab={setAdjustSubTab}
       stageView={stageView} onUpdateStageView={handleUpdateStageView}
-      groups={groups} backDesatPct={backDesatPct} activeGroupId={activeGroupId}
+      groups={groups} backBleedPct={backBleedPct} activeGroupId={activeGroupId}
       isolateActive={isolateActive} perspEnabled={perspEnabled} handleZoomOut={handleZoomOut}
       copyGroupFeedback={copyGroupFeedback} onSelectGroup={setActiveGroupId}
       onToggleIsolate={() => setIsolateActive((p) => !p)} onTogglePersp={setPerspEnabled}
       onToggleHandleZoomOut={() => setHandleZoomOut((p) => !p)} onApplyTestPattern={handleApplyTestPattern}
       onUpdateCorner={handleUpdateCorner} onUpdateField={handleUpdateGroupField}
-      onUpdateBackDesat={setBackDesatPct} onCopyCode={handleCopyGroupCode}
+      onUpdateBackBleed={setBackBleedPct} onCopyCode={handleCopyGroupCode}
       onResetAll={handleResetAllAdjust} onClose={() => setShowAdjustPanel(false)}
     />
   );
@@ -1940,6 +2308,14 @@ export default function ObiagePage() {
           <span className="font-mono text-[9.5px] text-neutral-400 tabular-nums">{serialNumber}</span>
         </div>
       </div>
+      <div className="border border-neutral-200 bg-neutral-50 px-3 py-2 text-[10.5px] leading-relaxed text-neutral-700 space-y-0.5">
+        <div className="flex justify-between items-baseline">
+          <span className="font-medium text-neutral-900">イロラボ 帯揚げ（{OBIAGE_WIDTH_CM}×{OBIAGE_TOTAL_LENGTH_CM}cm）</span>
+          <span className="font-semibold text-neutral-950">6,600円（税込）</span>
+        </div>
+        <div className="text-[9.5px] text-neutral-600">{currentBatchSchedule}</div>
+        <div className="text-[9.5px] text-[#8b1e2a] font-medium">第1回予約分（〜2027年1月31日締切）：全国送料無料・クリックポスト発送（代引き不可）</div>
+      </div>
       <div>
         <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（落款プレートに印字）</label>
         <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => setTitle(e.target.value)} placeholder="例：漆黒小千鳥の帯揚げ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
@@ -1954,14 +2330,24 @@ export default function ObiagePage() {
       </div>
       {submitError && <div className="border border-red-200 bg-white px-3 py-2 text-[11px] text-red-700">{submitError}</div>}
       {submitResult && (
-        <div className="border border-neutral-300 bg-white p-3 text-[11.5px] space-y-2">
-          <p className="whitespace-pre-line">{submitResult.message}</p>
-          {submitResult.redirectUrl && <a href={submitResult.redirectUrl} className="inline-block bg-neutral-950 px-3.5 py-1.5 text-[11px] text-white">注文画面へ進む →</a>}
+        <div className="border border-emerald-300 bg-emerald-50/50 p-3 text-[11.5px] space-y-2">
+          <p className="whitespace-pre-line text-neutral-900">{submitResult.message}</p>
+          <div className="text-[10.5px] text-neutral-700 font-mono">ID: {submitResult.designId}</div>
+          <div className="flex flex-wrap gap-2">
+            {submitResult.redirectUrl && (
+              <a href={submitResult.redirectUrl} className="inline-block bg-neutral-950 px-3.5 py-2 text-[11px] font-medium text-white hover:bg-neutral-800">
+                ゴフクヤサン注文画面へ進む →
+              </a>
+            )}
+            <a href={submitResult.sheetImageUrl} target="_blank" rel="noopener noreferrer" className="inline-block border border-neutral-300 bg-white px-3 py-2 text-[11px] text-neutral-800 hover:border-neutral-950">
+              確認シート画像を見る
+            </a>
+          </div>
         </div>
       )}
       <button type="button" onClick={handleSubmitOrder} disabled={isSubmitting || missingImages.length > 0} className="w-full bg-neutral-950 py-3 px-4 text-center text-white hover:bg-neutral-800 disabled:opacity-50">
-        <span className="block text-[13px] font-medium tracking-[0.08em]">{isSubmitting ? 'デザインデータを送信中...' : 'この帯揚げで注文へ進む →'}</span>
-        <span className="mt-0.5 block text-[10px] text-neutral-400">工房へデータ送信して注文画面へ</span>
+        <span className="block text-[13px] font-medium tracking-[0.08em]">{isSubmitting ? '確認シート作成・送信中...' : 'この帯揚げで注文へ進む →'}</span>
+        <span className="mt-0.5 block text-[10px] text-neutral-400">確認シート保存＆工房送信 → MakeShop注文画面へ</span>
       </button>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={handleCopySpec} className="border border-neutral-300 bg-white py-2 text-[11px] hover:border-neutral-950">{copyFeedback === 'copied' ? 'コピー完了' : copyFeedback === 'error' ? 'コピー失敗' : '仕様をコピー'}</button>
@@ -1991,7 +2377,7 @@ export default function ObiagePage() {
 
   return (
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle="帯揚げ（40:100:40）× 伝統色114色 × 幾何学7柄" />
+      <LabHeader subtitle="イロラボ｜帯揚げ（40:100:40）× 伝統色114色 × 幾何学7柄" />
 
       {/* 工場PC用プリント出力バー（?print=1） */}
       {isPrintMode && (
@@ -2053,9 +2439,9 @@ export default function ObiagePage() {
           {stampEnabled && (!formalSerial.trim() || !prodYearMonth.trim()) && (
             <p className="text-[10px] text-amber-300">
               {!formalSerial.trim() && !prodYearMonth.trim()
-                ? '※正式シリアル未入力のため仮ID（' + (serialNumber || 'IRO-OBG') + '）で出力され、製作年月が空欄のため日付は省略されます。'
+                ? '※正式シリアル未入力のため仮ID（' + (serialNumber || 'IRO-OB') + '）で出力され、製作年月が空欄のため日付は省略されます。'
                 : !formalSerial.trim()
-                  ? '※正式シリアル未入力のため仮ID（' + (serialNumber || 'IRO-OBG') + '）で出力されます。'
+                  ? '※正式シリアル未入力のため仮ID（' + (serialNumber || 'IRO-OB') + '）で出力されます。'
                   : '※製作年月が空欄のため、プレート下段の日付は省略（NIIGATA, JAPAN のみ）されます。'}
             </p>
           )}
@@ -2091,7 +2477,7 @@ export default function ObiagePage() {
             <div className={'relative bg-white p-0 transition-all duration-150 lg:w-full lg:h-auto lg:max-h-none lg:aspect-square ' + (isHandleEditZoomOut ? 'overflow-visible ' : 'overflow-hidden ') + mobilePreviewWrapClass}>
               <ObiagePreviewStage
                 layers={renderLayers} groups={groups} maskImages={maskImages} tileMipCache={tileMipCache}
-                shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
+                shadingOpacity={shadingOpacity} backBleedPct={backBleedPct} perspEnabled={perspEnabled}
                 isolateGroupId={isAdjustOpen && adjustSubTab === 'mesh' && isolateActive ? activeGroupId : null}
                 showMeshOverlay={isMeshOverlayActive} handleEditZoomOut={isHandleEditZoomOut}
                 showFrameGuide={isFrameGuideActive} activeGroupId={activeGroupId}
@@ -2199,7 +2585,7 @@ export default function ObiagePage() {
 
       <footer className="hidden lg:block border-t border-neutral-200 bg-white mt-auto">
         <div className="w-full max-w-[1480px] mx-auto px-10 py-3.5 flex justify-between font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
-          <span>IRO-LAB / 色と柄の実験室</span><span>OBIAGE 27×180cm / 150dpi</span>
+          <span>イロラボ / IRO-LAB</span><span>OBIAGE 27×180cm / 150dpi</span>
         </div>
       </footer>
 
@@ -2213,7 +2599,7 @@ export default function ObiagePage() {
             <div className="w-full max-w-[560px] aspect-square bg-white relative overflow-hidden">
               <ObiagePreviewStage
                 layers={renderLayers} groups={groups} maskImages={maskImages} tileMipCache={tileMipCache}
-                shadingOpacity={shadingOpacity} backDesatPct={backDesatPct} perspEnabled={perspEnabled}
+                shadingOpacity={shadingOpacity} backBleedPct={backBleedPct} perspEnabled={perspEnabled}
                 isolateGroupId={null} showMeshOverlay={false} handleEditZoomOut={false} showFrameGuide={false}
                 activeGroupId={activeGroupId} onSelectGroup={setActiveGroupId} onUpdateCorner={handleUpdateCorner}
                 stageView={stageView} maxRenderSize={1100} onImageError={markImageFailed}
