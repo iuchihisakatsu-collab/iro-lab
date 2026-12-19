@@ -19,19 +19,19 @@ export const IRO_LAB_ITEM_SPECS: Record<IroLabItemType, IroLabItemSpec> = {
     label: '帯揚げ',
     fullLabel: '帯揚げ（27×180cm）',
     dimensions: '27×180cm',
-    priceTaxIncluded: '6,600円（税込）',
-    priceNumber: 6600,
+    priceTaxIncluded: '7,700円（税込）',
+    priceNumber: 7700,
     idPrefix: 'OB',
     routePath: '/obiage',
     blobFolder: 'iro-lab/orders/obiage',
   },
   haneri: {
     itemType: 'haneri',
-    label: '半襟',
-    fullLabel: '半襟（27×160cm）',
-    dimensions: '27×160cm',
-    priceTaxIncluded: '3,850円（税込）',
-    priceNumber: 3850,
+    label: '半衿',
+    fullLabel: '半衿（16×110cm）',
+    dimensions: '16×110cm',
+    priceTaxIncluded: '4,950円（税込）',
+    priceNumber: 4950,
     idPrefix: 'HN',
     routePath: '/haneri',
     blobFolder: 'iro-lab/orders/haneri',
@@ -39,10 +39,10 @@ export const IRO_LAB_ITEM_SPECS: Record<IroLabItemType, IroLabItemSpec> = {
   zori: {
     itemType: 'zori',
     label: '草履',
-    fullLabel: '草履（裏地・ツボ：オフホワイト #e2ded3 固定）',
-    dimensions: '確定後反映',
-    priceTaxIncluded: '価格確定後反映',
-    priceNumber: null,
+    fullLabel: '草履（鼻緒：塩瀬／裏地・ツボ：オフホワイト #e2ded3 固定）',
+    dimensions: '10×50cm',
+    priceTaxIncluded: '22,000円（税込）',
+    priceNumber: 22000,
     idPrefix: 'ZR',
     routePath: '/zori',
     blobFolder: 'iro-lab/orders/zori',
@@ -181,10 +181,29 @@ function getJstDateParts(now = new Date()): {
 
 /**
  * 確定済みの月次締切・発送予定ルール（JST基準）を返す
+ * ・帯揚げ / 半衿：第1回〜2027/1/31 → 2027年2月下旬ごろ順次発送
+ * ・草履（納期約2ヶ月）：年内注文 → 2027年2月末ごろ ／ 1月注文 → 2027年3月末ごろ順次発送
  */
-export function resolveOrderBatchSchedule(now = new Date()): string {
+export function resolveOrderBatchSchedule(
+  now = new Date(),
+  itemType?: IroLabItemType
+): string {
   const { year, month, day } = getJstDateParts(now);
   const yyyymmdd = year * 10000 + month * 100 + day;
+
+  if (itemType === 'zori') {
+    if (yyyymmdd <= 20261231) {
+      return '年内ご注文分（〜2026年12月31日 23:59決済完了分）→ 2027年2月末ごろ順次発送予定（納期約2ヶ月）';
+    }
+    if (yyyymmdd <= 20270131) {
+      return '1月ご注文分（2027年1月1日〜1月31日 23:59決済完了分）→ 2027年3月末ごろ順次発送予定（納期約2ヶ月）';
+    }
+
+    const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const shipYear = month + 2 > 12 ? year + 1 : year;
+    const shipMonth = ((month + 1) % 12) + 1;
+    return `${year}年${month}月1日〜${month}月${lastDayOfMonth}日 23:59決済完了分 → ${shipYear}年${shipMonth}月末ごろ順次発送予定（納期約2ヶ月）`;
+  }
 
   if (yyyymmdd <= 20270131) {
     return '第1回：〜2027年1月31日(日) 23:59決済完了分 → 2027年2月下旬ごろ順次発送予定';
@@ -200,6 +219,16 @@ export function resolveOrderBatchSchedule(now = new Date()): string {
   const timingLabel = isSlideMonth ? '中旬ごろ（年末年始・GWスライド）' : '上旬ごろ';
 
   return `${year}年${month}月1日〜${month}月${lastDayOfMonth}日 23:59決済完了分 → ${shipYear}年${shipMonth}月${timingLabel}順次発送予定`;
+}
+
+/**
+ * 品目ごとの月次締切・発送予定ルールを返す
+ */
+export function resolveItemBatchSchedule(
+  itemType: IroLabItemType,
+  now = new Date()
+): string {
+  return resolveOrderBatchSchedule(now, itemType);
 }
 
 /**
@@ -448,7 +477,7 @@ export async function submitIroLabOrder(
 ): Promise<SubmitIroLabOrderResult> {
   const spec = IRO_LAB_ITEM_SPECS[input.itemType];
   const designId = (input.designId ?? '').trim() || generateDesignId(input.itemType);
-  const title = input.title.trim() || `${spec.label}カスタムデザイン`;
+  const title = input.title.trim() || `カスタム${spec.label}`;
   const requireEmailSuccess = input.requireEmailSuccess ?? true;
 
   const upload = await uploadOrderSheetToBlob({
@@ -465,7 +494,7 @@ export async function submitIroLabOrder(
   let emailSent = false;
   let emailId: string | null = null;
   let emailError: string | null = null;
-  let batchSchedule = resolveOrderBatchSchedule();
+  let batchSchedule = resolveItemBatchSchedule(input.itemType);
 
   try {
     const emailRes = await sendOrderNotificationEmail({
@@ -487,7 +516,7 @@ export async function submitIroLabOrder(
     });
     emailSent = Boolean(emailRes.success);
     emailId = emailRes.id ?? null;
-    if (emailRes.batchSchedule) {
+    if (emailRes.batchSchedule && input.itemType !== 'zori') {
       batchSchedule = emailRes.batchSchedule;
     }
   } catch (err: unknown) {
