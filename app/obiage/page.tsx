@@ -8,6 +8,7 @@ import LabHeader from '../components/LabHeader';
 import { TRADITIONAL_COLORS } from '../lib/constants';
 import { getColorByHex, isLightColor } from '../lib/colors';
 import {
+  IRO_LAB_ITEM_SPECS,
   buildFactoryPrintUrl,
   generateDesignId,
   getMakeshopProductBaseUrl,
@@ -98,8 +99,8 @@ interface TricolorBlocks {
   center: SharedPatternState;
   sideB: SharedPatternState;
 }
-interface TricolorPreset { id: string; label: string; suggestedTitle: string; blocks: TricolorBlocks; }
-interface SinglePreset { id: string; label: string; suggestedTitle: string; pattern: SharedPatternState; }
+interface TricolorPreset { id: string; label: string; blocks: TricolorBlocks; }
+interface SinglePreset { id: string; label: string; pattern: SharedPatternState; }
 interface ObiageRenderLayer {
   id: string;
   src: string;
@@ -131,8 +132,8 @@ const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:obiage-adjust-draft:v2';
 const MAKESHOP_OBIAGE_FALLBACK_URL =
   'https://store.gofukuyasan.com/view/item/000000007441?category_page_id=ct385';
 
-// 帯揚げ確定販売価格（税込）
-const OBIAGE_PRICE_TAX_INCLUDED = '7,700円（税込）';
+// 初期商品名（色柄変更後に名称がズレないよう固定名を使用）
+const DEFAULT_OBIAGE_TITLE = 'カスタム帯揚げ';
 
 // 裏面（obiage01.png）の白生地ベース色と裏透け率初期値
 const BACK_FABRIC_BASE_HEX = '#f7f6f2';
@@ -263,20 +264,20 @@ const DEFAULT_TRICOLOR_BLOCKS: TricolorBlocks = {
 const DEFAULT_SINGLE_PATTERN: SharedPatternState = mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', OBIAGE_DEFAULT_HOUNDSTOOTH_MM, 8);
 
 const TRICOLOR_PRESETS: TricolorPreset[] = [
-  { id: 'mix-dot-stripe', label: '水玉×無地×縞', suggestedTitle: '青磁水玉と臙脂縞のトリコロール', blocks: { sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA }, center: { ...DEFAULT_TRICOLOR_BLOCKS.center }, sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB } } },
-  { id: 'houndstooth-tri', label: '小千鳥×生成×臙脂', suggestedTitle: '小千鳥と臙脂のトリコロール', blocks: { sideA: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8), center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#17161a', 6, 8), sideB: mkPat('plain', '#b94047', '#f3f3f2', 6, 8) } },
-  { id: 'houndstooth-micro-tri', label: '微塵千鳥×白練×藍', suggestedTitle: '微塵千鳥と藍のトリコロール', blocks: { sideA: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8), center: mkPat('plain', '#f3f3f2', '#163b5c', 6, 8), sideB: mkPat('plain', '#163b5c', '#f3f3f2', 6, 8) } },
-  { id: 'classic-no3', label: '山吹×紅×漆黒', suggestedTitle: '山吹と紅のトリコロール', blocks: { sideA: mkPat('plain', '#e6b422', '#17161a', 8, 8), center: mkPat('plain', '#a22041', '#f3f3f2', 8, 8), sideB: mkPat('plain', '#17161a', '#f3f3f2', 8, 8) } },
-  { id: 'pastel-toki', label: '鴇×青磁×生成', suggestedTitle: '鴇と青磁のトリコロール', blocks: { sideA: mkPat('plain', '#f4b3c2', '#f3f3f2', 6, 8), center: mkPat('plain', '#7ebea5', '#f3f3f2', 6, 8), sideB: mkPat('plain', '#f2eada', '#b94047', 6, 8) } },
-  { id: 'modern-ichimatsu', label: '紺×白練×市松', suggestedTitle: '紺と市松のトリコロール', blocks: { sideA: mkPat('plain', '#223a70', '#f3f3f2', 8, 8), center: mkPat('plain', '#f3f3f2', '#17161a', 8, 8), sideB: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#17161a', 8, 8) } },
+  { id: 'mix-dot-stripe', label: '水玉×無地×縞', blocks: { sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA }, center: { ...DEFAULT_TRICOLOR_BLOCKS.center }, sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB } } },
+  { id: 'houndstooth-tri', label: '小千鳥×生成×臙脂', blocks: { sideA: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8), center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#17161a', 6, 8), sideB: mkPat('plain', '#b94047', '#f3f3f2', 6, 8) } },
+  { id: 'houndstooth-micro-tri', label: '微塵千鳥×白練×藍', blocks: { sideA: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8), center: mkPat('plain', '#f3f3f2', '#163b5c', 6, 8), sideB: mkPat('plain', '#163b5c', '#f3f3f2', 6, 8) } },
+  { id: 'classic-no3', label: '山吹×紅×漆黒', blocks: { sideA: mkPat('plain', '#e6b422', '#17161a', 8, 8), center: mkPat('plain', '#a22041', '#f3f3f2', 8, 8), sideB: mkPat('plain', '#17161a', '#f3f3f2', 8, 8) } },
+  { id: 'pastel-toki', label: '鴇×青磁×生成', blocks: { sideA: mkPat('plain', '#f4b3c2', '#f3f3f2', 6, 8), center: mkPat('plain', '#7ebea5', '#f3f3f2', 6, 8), sideB: mkPat('plain', '#f2eada', '#b94047', 6, 8) } },
+  { id: 'modern-ichimatsu', label: '紺×白練×市松', blocks: { sideA: mkPat('plain', '#223a70', '#f3f3f2', 8, 8), center: mkPat('plain', '#f3f3f2', '#17161a', 8, 8), sideB: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#17161a', 8, 8) } },
 ];
 const SINGLE_PRESETS: SinglePreset[] = [
-  { id: 's-houndstooth-small', label: '小千鳥（生成×漆黒）', suggestedTitle: '漆黒小千鳥の帯揚げ', pattern: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8) },
-  { id: 's-houndstooth-micro', label: '微塵千鳥（白練×藍）', suggestedTitle: '藍微塵千鳥の帯揚げ', pattern: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8) },
-  { id: 's-plain', label: '生成 無地', suggestedTitle: '生成の無地帯揚げ', pattern: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#163b5c', 8, 8) },
-  { id: 's-checker', label: '市松（生成×藍）', suggestedTitle: '藍色の市松帯揚げ', pattern: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#163b5c', 8, 8) },
-  { id: 's-stripe', label: '縦縞（白練×漆黒）', suggestedTitle: '漆黒縦縞の帯揚げ', pattern: mkPat('stripe', '#f3f3f2', '#17161a', 4, 6) },
-  { id: 's-dot', label: '水玉（青磁×白練）', suggestedTitle: '青磁水玉の帯揚げ', pattern: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9) },
+  { id: 's-houndstooth-small', label: '小千鳥（生成×漆黒）', pattern: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8) },
+  { id: 's-houndstooth-micro', label: '微塵千鳥（白練×藍）', pattern: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8) },
+  { id: 's-plain', label: '生成 無地', pattern: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#163b5c', 8, 8) },
+  { id: 's-checker', label: '市松（生成×藍）', pattern: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#163b5c', 8, 8) },
+  { id: 's-stripe', label: '縦縞（白練×漆黒）', pattern: mkPat('stripe', '#f3f3f2', '#17161a', 4, 6) },
+  { id: 's-dot', label: '水玉（青磁×白練）', pattern: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9) },
 ];
 
 function fmtMm(v: number): string {
@@ -1498,7 +1499,7 @@ export default function ObiagePage() {
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
 
-  const [title, setTitle] = useState<string>(TRICOLOR_PRESETS[0].suggestedTitle);
+  const [title, setTitle] = useState<string>(DEFAULT_OBIAGE_TITLE);
   const [memo, setMemo] = useState<string>('');
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [currentBatchSchedule, setCurrentBatchSchedule] = useState<string>('');
@@ -1532,12 +1533,13 @@ export default function ObiagePage() {
   const groupCopyTimerRef = useRef<number | null>(null);
   const blurTimerRef = useRef<number | null>(null);
   const printDims = useMemo(() => getPrintDimensions('obiage'), []);
+  const obiageSpec = IRO_LAB_ITEM_SPECS.obiage;
 
   const markImageFailed = useCallback((src: string) => setFailedSrcs((p) => (p[src] ? p : { ...p, [src]: true })), []);
 
   useEffect(() => {
     setSerialNumber(generateDesignId('obiage'));
-    setCurrentBatchSchedule(resolveOrderBatchSchedule());
+    setCurrentBatchSchedule(resolveOrderBatchSchedule(new Date(), 'obiage'));
     setRecentColors(loadRecentColors());
 
     const clearAllTimers = () => {
@@ -1674,7 +1676,7 @@ export default function ObiagePage() {
 
   const missingImages = useMemo(() => renderLayers.map((l) => l.src).filter((s) => Boolean(failedSrcs[s])), [renderLayers, failedSrcs]);
   const shadingOpacity = SHADING_OPACITY[shadingMode];
-  const trimmedTitle = title.trim() || (mode === 'tricolor' ? 'トリコロール帯揚げ' : 'カスタム帯揚げ');
+  const trimmedTitle = title.trim() || DEFAULT_OBIAGE_TITLE;
 
   const stampTargetBgColor = useMemo(() => {
     if (mode === 'single') return singlePattern.bgColor;
@@ -1744,17 +1746,17 @@ export default function ObiagePage() {
     const lines = mode === 'tricolor'
       ? [
           'アイテム: 帯揚げ（トリコロール / 比率 ' + OBIAGE_TRICOLOR_CM.sideA + ' : ' + OBIAGE_TRICOLOR_CM.center + ' : ' + OBIAGE_TRICOLOR_CM.sideB + ' cm）',
-          '販売価格: ' + OBIAGE_PRICE_TAX_INCLUDED,
+          '販売価格: ' + obiageSpec.priceTaxIncluded,
           sizeLine, stampLine,
           '【端A（' + OBIAGE_TRICOLOR_CM.sideA + 'cm）】\n' + tricolorOutputs.sideA.specSummary,
           '【中央（' + OBIAGE_TRICOLOR_CM.center + 'cm）】\n' + tricolorOutputs.center.specSummary,
           '【端B（' + OBIAGE_TRICOLOR_CM.sideB + 'cm）】\n' + tricolorOutputs.sideB.specSummary,
           backLine,
         ]
-      : ['アイテム: 帯揚げ（全面同柄）', '販売価格: ' + OBIAGE_PRICE_TAX_INCLUDED, sizeLine, stampLine, singleOutput.specSummary, backLine];
+      : ['アイテム: 帯揚げ（全面同柄）', '販売価格: ' + obiageSpec.priceTaxIncluded, sizeLine, stampLine, singleOutput.specSummary, backLine];
     if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
-  }, [mode, tricolorOutputs, singleOutput, backBleedPct, memo, printDims, stampEnabled, stampPosLabel, stampThemeLabel]);
+  }, [mode, obiageSpec.priceTaxIncluded, tricolorOutputs, singleOutput, backBleedPct, memo, printDims, stampEnabled, stampPosLabel, stampThemeLabel]);
 
   const publishShared = (pat: SharedPatternState) => {
     if (isPatternSyncEnabled()) saveSharedPattern(pat, 'obiage');
@@ -1904,7 +1906,7 @@ export default function ObiagePage() {
       const id = generateDesignId('obiage');
       setSerialNumber(id);
 
-      const resolvedBatch = resolveOrderBatchSchedule();
+      const resolvedBatch = resolveOrderBatchSchedule(new Date(), 'obiage');
       setCurrentBatchSchedule(resolvedBatch);
 
       // 1. 立体プレビュー合成（白生地 #f7f6f2＋裏透け30% 反映済み）
@@ -1968,12 +1970,12 @@ export default function ObiagePage() {
         title: trimmedTitle,
         layoutLabel: mode === 'tricolor' ? 'トリコロール（40:100:40cm）' : '全面同柄',
         dimensions: OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm',
-        priceTaxIncluded: OBIAGE_PRICE_TAX_INCLUDED,
+        priceTaxIncluded: obiageSpec.priceTaxIncluded,
         hankoText: stampEnabled ? trimmedTitle + '（' + stampPosLabel + '・' + stampThemeLabel + '）' : 'なし',
         batchSchedule: resolvedBatch,
         specLines,
         previewSource: previewImg,
-        previewCaption: '立体プレビュー（裏面：白生地 ' + BACK_FABRIC_BASE_HEX + '＋裏透け' + Math.round(backBleedPct) + '%）',
+        previewCaption: '立体プレビュー（イメージ／裏面：白生地 ' + BACK_FABRIC_BASE_HEX + '＋裏透け' + Math.round(backBleedPct) + '%）',
         flatSource: flatCanvas,
         flatCaption: '展開図（約' + OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm' + (mode === 'tricolor' ? ' / 40:100:40' : '') + '）',
         hankoSource,
@@ -1999,7 +2001,7 @@ export default function ObiagePage() {
         specSummary: fullSpecSummary,
         layoutLabel: mode === 'tricolor' ? 'トリコロール（40:100:40cm）' : '全面同柄',
         dimensions: OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm',
-        priceTaxIncluded: OBIAGE_PRICE_TAX_INCLUDED,
+        priceTaxIncluded: obiageSpec.priceTaxIncluded,
         hankoText: stampEnabled ? trimmedTitle + ' / ' + stampPosLabel + '・' + stampThemeLabel : 'なし',
         note: memo.trim() || undefined,
         makeshopBaseUrl,
@@ -2163,7 +2165,7 @@ export default function ObiagePage() {
         </div>
         <div className="flex flex-wrap gap-1.5">
           {mode === 'tricolor' ? TRICOLOR_PRESETS.map((pr) => (
-            <button key={pr.id} type="button" onClick={() => { setMode('tricolor'); setTricolorBlocks({ sideA: { ...pr.blocks.sideA }, center: { ...pr.blocks.center }, sideB: { ...pr.blocks.sideB } }); setTitle(pr.suggestedTitle); setSyncNotice(null); setSubmitResult(null); publishShared(pr.blocks[activeZone]); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
+            <button key={pr.id} type="button" onClick={() => { setMode('tricolor'); setTricolorBlocks({ sideA: { ...pr.blocks.sideA }, center: { ...pr.blocks.center }, sideB: { ...pr.blocks.sideB } }); setSyncNotice(null); setSubmitResult(null); publishShared(pr.blocks[activeZone]); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
               <span className="flex shrink-0 border border-black/15">
                 <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.blocks.sideA.bgColor }} />
                 <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.blocks.center.bgColor }} />
@@ -2172,7 +2174,7 @@ export default function ObiagePage() {
               <span>{pr.label}</span>
             </button>
           )) : SINGLE_PRESETS.map((pr) => (
-            <button key={pr.id} type="button" onClick={() => { setMode('single'); setSinglePattern({ ...pr.pattern }); setTitle(pr.suggestedTitle); setSyncNotice(null); setSubmitResult(null); publishShared(pr.pattern); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
+            <button key={pr.id} type="button" onClick={() => { setMode('single'); setSinglePattern({ ...pr.pattern }); setSyncNotice(null); setSubmitResult(null); publishShared(pr.pattern); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
               <span className="flex shrink-0 border border-black/15">
                 <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.pattern.bgColor }} />
                 {pr.pattern.patternType !== 'plain' && <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.pattern.patternColor }} />}
@@ -2348,16 +2350,16 @@ export default function ObiagePage() {
       </div>
       <div className="border border-neutral-200 bg-white px-3 py-2.5 text-[10.5px] leading-relaxed text-neutral-700 space-y-1">
         <div className="flex justify-between items-baseline gap-2">
-          <span className="font-medium text-neutral-900">イロラボ 帯揚げ（{OBIAGE_WIDTH_CM}×{OBIAGE_TOTAL_LENGTH_CM}cm）</span>
-          <span className="text-[13px] font-semibold text-neutral-950 tabular-nums">{OBIAGE_PRICE_TAX_INCLUDED}</span>
+          <span className="font-medium text-neutral-900">イロラボ {obiageSpec.fullLabel}</span>
+          <span className="text-[13px] font-semibold text-neutral-950 tabular-nums">{obiageSpec.priceTaxIncluded}</span>
         </div>
         {currentBatchSchedule && <div className="text-[10px] text-neutral-600">{currentBatchSchedule}</div>}
         <div className="text-[9.5px] text-[#8b1e2a] font-medium">第1回予約分（〜2027年1月31日締切）：全国送料無料・クリックポスト発送（代引き不可）</div>
         <div className="text-[9.5px] text-neutral-500">※受注生産のため、ご着用予定がお決まりの方は注文早めにお手続きください。</div>
       </div>
       <div>
-        <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（落款プレートに印字）</label>
-        <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => { setTitle(e.target.value); setSubmitResult(null); }} placeholder="例：漆黒小千鳥の帯揚げ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
+        <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（落款プレートにも印字・自由に変更可）</label>
+        <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => { setTitle(e.target.value); setSubmitResult(null); }} placeholder="例：カスタム帯揚げ（お好きな名前を入力できます）" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
       </div>
 
       {/* 落款プレート刻印（あり/なし切替・作品名プレビュー） */}
@@ -2418,7 +2420,7 @@ export default function ObiagePage() {
       )}
       <button type="button" onClick={handleSubmitOrder} disabled={isSubmitting || missingImages.length > 0} className="w-full bg-neutral-950 py-3 px-4 text-center text-white hover:bg-neutral-800 disabled:opacity-50">
         <span className="block text-[13px] font-medium tracking-[0.08em]">{isSubmitting ? '確認シート作成・工房へ送信中...' : 'この帯揚げで注文へ進む →'}</span>
-        <span className="mt-0.5 block text-[10px] text-neutral-400">{OBIAGE_PRICE_TAX_INCLUDED}・確認シートを工房へ送信＆デザインID発行</span>
+        <span className="mt-0.5 block text-[10px] text-neutral-400">{obiageSpec.priceTaxIncluded}・確認シートを工房へ送信＆デザインID発行</span>
       </button>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={handleCopySpec} className="border border-neutral-300 bg-white py-2 text-[11px] hover:border-neutral-950">{copyFeedback === 'copied' ? 'コピー完了' : copyFeedback === 'error' ? 'コピー失敗' : '仕様をコピー'}</button>
@@ -2435,7 +2437,9 @@ export default function ObiagePage() {
         </div>
         {printMessage && <p className={'text-[10.5px] ' + (printMessage.kind === 'ok' ? 'text-neutral-700' : 'text-red-700')}>{printMessage.text}</p>}
       </div>
-      <p className="text-[10px] text-neutral-400">※モニター環境により実物と色味が異なって見える場合があります。</p>
+      <p className="text-[10px] text-neutral-400 leading-relaxed">
+        ※画面上のプレビューは仕上がりイメージです。モニター環境や結び方により、実物の色味や柄の見え方が若干異なる場合があります。
+      </p>
     </div>
   );
 
@@ -2583,6 +2587,11 @@ export default function ObiagePage() {
                 <button type="button" onClick={() => setIsZoomModalOpen(true)} className="font-mono text-[9.5px] text-neutral-700 underline underline-offset-2">拡大</button>
               </div>
             </div>
+
+            {/* 見え方イメージ注釈（PC・スマホ共通） */}
+            <div className="border-b lg:border-b-0 lg:border-t border-neutral-200 bg-white px-3 py-1.5 text-[9.5px] text-neutral-500 leading-snug">
+              ※プレビューの見え方・柄の出方（折り目・重なり含む）はイメージです。
+            </div>
           </div>
 
           {mode === 'tricolor' && !isAdjustOpen && (
@@ -2635,7 +2644,7 @@ export default function ObiagePage() {
             <Link href="/" className="hover:text-neutral-950 underline underline-offset-2">帯 →</Link>
             <Link href="/kimono" className="hover:text-neutral-950 underline underline-offset-2">着物 →</Link>
             <Link href="/zori" className="hover:text-neutral-950 underline underline-offset-2">草履 →</Link>
-            <Link href="/haneri" className="hover:text-neutral-950 underline underline-offset-2">半襟 →</Link>
+            <Link href="/haneri" className="hover:text-neutral-950 underline underline-offset-2">半衿 →</Link>
           </div>
         </div>
       </main>
@@ -2676,6 +2685,9 @@ export default function ObiagePage() {
                 stageView={stageView} maxRenderSize={1100} onImageError={markImageFailed}
               />
             </div>
+            <p className="mt-2.5 text-[10px] text-neutral-500 text-center">
+              ※プレビューの見え方・柄の出方はイメージです。
+            </p>
           </div>
         </div>
       )}
