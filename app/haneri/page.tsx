@@ -29,9 +29,9 @@ import {
 } from '../lib/sharedPattern';
 import type { SharedPatternState, SharedPatternType } from '../lib/sharedPattern';
 import {
-  DEFAULT_STAMP_HEIGHT_CM,
-  DEFAULT_STAMP_MARGIN_END_CM,
-  DEFAULT_STAMP_WIDTH_CM,
+  HANERI_STAMP_HEIGHT_CM,
+  HANERI_STAMP_MARGIN_END_CM,
+  HANERI_STAMP_WIDTH_CM,
   buildPatternTile,
   exportSinglePrintPng,
   exportSinglePrintSvg,
@@ -72,7 +72,6 @@ interface HaneriPatternOutput extends PatternTileInfo {
 interface HaneriPreset {
   id: string;
   label: string;
-  suggestedTitle: string;
   swatchA: string;
   swatchB: string;
   pattern: SharedPatternState;
@@ -89,9 +88,11 @@ interface SpecTokenPayload {
   ym?: string;
 }
 
-// MakeShop 半襟商品ページ（環境変数 NEXT_PUBLIC_MAKESHOP_HANERI_URL 未設定時のフォールバック）
+// MakeShop 半衿商品ページ（環境変数 NEXT_PUBLIC_MAKESHOP_HANERI_URL 未設定時のフォールバック）
 const MAKESHOP_HANERI_FALLBACK_URL =
   'https://store.gofukuyasan.com/view/item/000000007442';
+
+const DEFAULT_HANERI_TITLE = 'カスタム半衿';
 
 // page.tsx のため export は付けず、調整後にこの配列を上書きして確定する（?debug=1 で微調整可能）
 const INITIAL_HANERI_LAYERS: HaneriLayerSpec[] = [
@@ -225,7 +226,6 @@ const HANERI_PRESETS: HaneriPreset[] = [
   {
     id: 'houndstooth-small',
     label: '小千鳥（生成×漆黒）',
-    suggestedTitle: '漆黒小千鳥の半襟',
     swatchA: '#f6f5ec',
     swatchB: '#17161a',
     pattern: {
@@ -241,7 +241,6 @@ const HANERI_PRESETS: HaneriPreset[] = [
   {
     id: 'houndstooth-micro-ai',
     label: '微塵千鳥（白練×藍）',
-    suggestedTitle: '藍微塵千鳥の半襟',
     swatchA: '#f3f3f2',
     swatchB: '#163b5c',
     pattern: {
@@ -257,7 +256,6 @@ const HANERI_PRESETS: HaneriPreset[] = [
   {
     id: 'plain-shironeri',
     label: '白練 無地',
-    suggestedTitle: '白練の無地半襟',
     swatchA: '#f3f3f2',
     swatchB: '#f3f3f2',
     pattern: {
@@ -273,7 +271,6 @@ const HANERI_PRESETS: HaneriPreset[] = [
   {
     id: 'ichimatsu-ai',
     label: '市松（生成×藍）',
-    suggestedTitle: '藍色の市松半襟',
     swatchA: '#f6f5ec',
     swatchB: '#163b5c',
     pattern: {
@@ -289,7 +286,6 @@ const HANERI_PRESETS: HaneriPreset[] = [
   {
     id: 'stripe-sumi',
     label: '縦縞（白練×漆黒）',
-    suggestedTitle: '漆黒縦縞の半襟',
     swatchA: '#f3f3f2',
     swatchB: '#17161a',
     pattern: {
@@ -305,7 +301,6 @@ const HANERI_PRESETS: HaneriPreset[] = [
   {
     id: 'dot-enji',
     label: '水玉（生成×臙脂）',
-    suggestedTitle: '臙脂水玉の半襟',
     swatchA: '#f6f5ec',
     swatchB: '#b94047',
     pattern: {
@@ -321,7 +316,6 @@ const HANERI_PRESETS: HaneriPreset[] = [
   {
     id: 'grid-kon',
     label: '格子（白練×紺）',
-    suggestedTitle: '紺格子の半襟',
     swatchA: '#f3f3f2',
     swatchB: '#223a70',
     pattern: {
@@ -784,7 +778,7 @@ async function renderHaneriCompositePngDataUrl(params: {
 }
 
 /**
- * 確認シートの展開図枠向けに、半襟（27×160cm）の横長平面イメージCanvasを生成する
+ * 確認シートの展開図枠向けに、半衿（16×110cm）の横長平面イメージCanvasを生成する
  */
 async function renderHaneriFlatCanvas(params: {
   patternType: SharedPatternType;
@@ -805,10 +799,10 @@ async function renderHaneriFlatCanvas(params: {
     stampTheme,
   } = params;
 
-  const pxPerCm = 7.5; // 160cm = 1200px, 27cm ≈ 203px
-  const padX = 26;
-  const padTop = 30;
-  const padBottom = 34;
+  const pxPerCm = 10; // 110cm = 1100px, 16cm = 160px
+  const padX = 28;
+  const padTop = 34;
+  const padBottom = 38;
   const fabricW = Math.round(heightCm * pxPerCm);
   const fabricH = Math.round(widthCm * pxPerCm);
 
@@ -844,7 +838,7 @@ async function renderHaneriFlatCanvas(params: {
         const k = tilePx / mipCanvas.width;
         ctx.save();
         ctx.translate(padX + fabricW / 2, padTop + fabricH / 2);
-        // 縦長原稿（27×160cm）を90度倒して横長表示するため柄も追従
+        // 縦長原稿（16×110cm）を90度倒して横長表示するため柄も追従
         ctx.rotate(-Math.PI / 2);
         ctx.scale(k, k);
         const span = Math.ceil(Math.hypot(fabricW, fabricH)) / k + mipCanvas.width;
@@ -860,11 +854,11 @@ async function renderHaneriFlatCanvas(params: {
     });
   }
 
-  // 落款プレート配置位置の目安ガイド
+  // 落款プレート配置位置の目安ガイド（半衿用小ぶり 10.0×2.8cm・端から3.0cm内側）
   if (stampEnabled) {
-    const marginPx = DEFAULT_STAMP_MARGIN_END_CM * pxPerCm;
-    const plateAlongLenPx = DEFAULT_STAMP_HEIGHT_CM * pxPerCm;
-    const plateAcrossWidthPx = DEFAULT_STAMP_WIDTH_CM * pxPerCm;
+    const marginPx = HANERI_STAMP_MARGIN_END_CM * pxPerCm;
+    const plateAlongLenPx = HANERI_STAMP_HEIGHT_CM * pxPerCm;
+    const plateAcrossWidthPx = HANERI_STAMP_WIDTH_CM * pxPerCm;
     const plateY = padTop + (fabricH - plateAcrossWidthPx) / 2;
     const plateX =
       stampPosition === 'top'
@@ -893,9 +887,9 @@ async function renderHaneriFlatCanvas(params: {
   ctx.font = '600 16px "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.fillText('← 上端（長辺 ' + String(heightCm) + 'cm）', padX, padTop - 14);
+  ctx.fillText('← 上端（長辺 ' + String(heightCm) + 'cm）', padX, padTop - 16);
   ctx.textAlign = 'right';
-  ctx.fillText('下端 →', padX + fabricW, padTop - 14);
+  ctx.fillText('下端 →', padX + fabricW, padTop - 16);
 
   ctx.textAlign = 'center';
   ctx.fillText(
@@ -907,11 +901,15 @@ async function renderHaneriFlatCanvas(params: {
       (stampEnabled
         ? '・' +
           STAMP_POSITION_LABELS[stampPosition] +
-          'に落款プレート配置'
+          'に落款プレート ' +
+          HANERI_STAMP_WIDTH_CM.toFixed(1) +
+          '×' +
+          HANERI_STAMP_HEIGHT_CM.toFixed(1) +
+          'cm 配置'
         : '・落款なし') +
       '）',
     padX + fabricW / 2,
-    padTop + fabricH + 18
+    padTop + fabricH + 20
   );
 
   return canvas;
@@ -1193,7 +1191,7 @@ function HaneriLayerAdjustPanel({
       <div className="pb-2.5 border-b border-neutral-200 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h4 className="text-[11px] font-semibold text-neutral-950">
-            DEBUG: 半襟パーツ角度・位置調整（?debug=1 専用）
+            DEBUG: 半衿パーツ角度・位置調整（?debug=1 専用）
           </h4>
           <p className="text-[10px] text-neutral-500 mt-0.5 leading-relaxed">
             細い縞で確認し、確定後にコピーして INITIAL_HANERI_LAYERS を上書きしてください。
@@ -1716,7 +1714,7 @@ export default function HaneriPage() {
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
 
-  const [title, setTitle] = useState<string>('漆黒小千鳥の半襟');
+  const [title, setTitle] = useState<string>(DEFAULT_HANERI_TITLE);
   const [memo, setMemo] = useState<string>('');
   const [serialNumber, setSerialNumber] = useState<string>('');
   const [batchSchedule, setBatchSchedule] = useState<string>('');
@@ -1754,7 +1752,7 @@ export default function HaneriPage() {
   // 初回マウント：デザインID採番・発送枠計算・URLパラメータ（?debug=1 / ?print=1&spec=...）・共有柄復元
   useEffect(() => {
     setSerialNumber(generateDesignId('haneri'));
-    setBatchSchedule(resolveOrderBatchSchedule());
+    setBatchSchedule(resolveOrderBatchSchedule(new Date(), 'haneri'));
     setRecentColors(loadRecentColors());
 
     const clearAllTimers = () => {
@@ -1815,13 +1813,13 @@ export default function HaneriPage() {
   );
 
   const shadingOpacity = SHADING_OPACITY[shadingMode];
-  const trimmedTitle = title.trim() || 'カスタム半襟';
+  const trimmedTitle = title.trim() || DEFAULT_HANERI_TITLE;
   const effectivePaletteTarget: 'bg' | 'pattern' =
     pattern.patternType === 'plain' ? 'bg' : openPaletteFor;
   const activeStageZoom =
     debugAllowed && showAdjustPanel ? 1 : PREVIEW_STAGE_ZOOM;
 
-  // 原稿出力用（未入力時は誤印字防止のため日付省略・番号は仮IDへフォールバック）
+  // 原稿出力用（半衿用小ぶり 10.0×2.8cm・未入力時は誤印字防止のため日付省略）
   const stampOptionsForPrint = useMemo<PrintStampOptions>(
     () => ({
       enabled: stampEnabled,
@@ -1830,6 +1828,9 @@ export default function HaneriPage() {
       prodYearMonth: prodYearMonth.trim() || undefined,
       position: stampPosition,
       theme: stampTheme,
+      widthCm: HANERI_STAMP_WIDTH_CM,
+      heightCm: HANERI_STAMP_HEIGHT_CM,
+      marginEndCm: HANERI_STAMP_MARGIN_END_CM,
     }),
     [
       stampEnabled,
@@ -1850,6 +1851,9 @@ export default function HaneriPage() {
       prodYearMonth: prodYearMonth.trim() || SAMPLE_PROD_YEAR_MONTH,
       position: stampPosition,
       theme: stampTheme,
+      widthCm: HANERI_STAMP_WIDTH_CM,
+      heightCm: HANERI_STAMP_HEIGHT_CM,
+      marginEndCm: HANERI_STAMP_MARGIN_END_CM,
     }),
     [
       stampEnabled,
@@ -1959,9 +1963,12 @@ export default function HaneriPage() {
       STAMP_THEME_LABELS[stampTheme],
       STAMP_POSITION_LABELS[stampPosition] +
         '・端から' +
-        String(DEFAULT_STAMP_MARGIN_END_CM) +
+        HANERI_STAMP_MARGIN_END_CM.toFixed(1) +
         'cm内側',
-      String(DEFAULT_STAMP_WIDTH_CM) + '×' + String(DEFAULT_STAMP_HEIGHT_CM) + 'cm',
+      HANERI_STAMP_WIDTH_CM.toFixed(1) +
+        '×' +
+        HANERI_STAMP_HEIGHT_CM.toFixed(1) +
+        'cm',
     ];
     if (formalSerial.trim()) parts.push('正式シリアル ' + formalSerial.trim());
     if (prodYearMonth.trim()) parts.push('製作年月 ' + prodYearMonth.trim());
@@ -1977,6 +1984,7 @@ export default function HaneriPage() {
   const fullSpecSummary = useMemo(() => {
     const lines = [
       'アイテム: ' + haneriSpec.fullLabel,
+      '販売価格: ' + haneriSpec.priceTaxIncluded,
       '原稿サイズ: ' +
         String(printDims.widthCm) +
         ' × ' +
@@ -1993,7 +2001,14 @@ export default function HaneriPage() {
     ];
     if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
-  }, [haneriSpec.fullLabel, printDims, patternOutput, stampSummaryLine, memo]);
+  }, [
+    haneriSpec.fullLabel,
+    haneriSpec.priceTaxIncluded,
+    printDims,
+    patternOutput,
+    stampSummaryLine,
+    memo,
+  ]);
 
   const publishShared = (next: SharedPatternState) => {
     if (isPatternSyncEnabled()) {
@@ -2025,7 +2040,6 @@ export default function HaneriPage() {
   const handleApplyPreset = (preset: HaneriPreset) => {
     const next = { ...preset.pattern };
     setPattern(next);
-    setTitle(preset.suggestedTitle);
     if (next.patternType === 'plain') setOpenPaletteFor('bg');
     setSyncNotice(null);
     setSubmitResult(null);
@@ -2265,7 +2279,7 @@ export default function HaneriPage() {
       const currentId = generateDesignId('haneri');
       setSerialNumber(currentId);
 
-      const resolvedBatch = resolveOrderBatchSchedule();
+      const resolvedBatch = resolveOrderBatchSchedule(new Date(), 'haneri');
       setBatchSchedule(resolvedBatch);
 
       // 1. 立体プレビュー・展開図・落款見本を生成して確認シートPNGを作成
@@ -2323,7 +2337,11 @@ export default function HaneriPage() {
           ? STAMP_POSITION_LABELS[stampPosition] +
             '（' +
             STAMP_THEME_LABELS[stampTheme] +
-            '）'
+            ' / ' +
+            HANERI_STAMP_WIDTH_CM.toFixed(1) +
+            '×' +
+            HANERI_STAMP_HEIGHT_CM.toFixed(1) +
+            'cm）'
           : 'なし',
       });
       specLines.push({
@@ -2351,17 +2369,17 @@ export default function HaneriPage() {
         batchSchedule: resolvedBatch,
         specLines,
         previewSource: previewImg,
-        previewCaption: '着用イメージ（半襟）',
+        previewCaption: '着用イメージ（半衿・見え方はイメージです）',
         flatSource: flatCanvas,
         flatCaption: '展開図（' + dimensionsLabel + ' 平面イメージ）',
         hankoSource: hankoImg,
         hankoCaption: stampEnabled
           ? '落款プレート見本（' +
-            String(DEFAULT_STAMP_WIDTH_CM) +
+            HANERI_STAMP_WIDTH_CM.toFixed(1) +
             '×' +
-            String(DEFAULT_STAMP_HEIGHT_CM) +
+            HANERI_STAMP_HEIGHT_CM.toFixed(1) +
             'cm／端から' +
-            String(DEFAULT_STAMP_MARGIN_END_CM) +
+            HANERI_STAMP_MARGIN_END_CM.toFixed(1) +
             'cm内側）'
           : '落款プレート刻印なし（全面柄）',
         note: memo.trim() || undefined,
@@ -2397,7 +2415,12 @@ export default function HaneriPage() {
           落款刻印: stampEnabled
             ? STAMP_POSITION_LABELS[stampPosition] +
               ' / ' +
-              STAMP_THEME_LABELS[stampTheme]
+              STAMP_THEME_LABELS[stampTheme] +
+              ' (' +
+              HANERI_STAMP_WIDTH_CM.toFixed(1) +
+              '×' +
+              HANERI_STAMP_HEIGHT_CM.toFixed(1) +
+              'cm)'
             : 'なし',
         },
         makeshopBaseUrl,
@@ -2841,7 +2864,7 @@ export default function HaneriPage() {
           htmlFor={idPrefix + '-haneri-title'}
           className="block font-mono text-[9px] text-neutral-400 mb-1"
         >
-          NAME / この配色の名前（落款プレートにも印字）
+          NAME / この配色の名前（落款プレートにも印字・自由に変更可）
         </label>
         <input
           id={idPrefix + '-haneri-title'}
@@ -2853,7 +2876,7 @@ export default function HaneriPage() {
             setTitle(e.target.value);
             setSubmitResult(null);
           }}
-          placeholder="例：漆黒小千鳥の半襟"
+          placeholder="例：カスタム半衿（お好きな名前を入力できます）"
           className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none"
         />
       </div>
@@ -2866,8 +2889,8 @@ export default function HaneriPage() {
               落款プレート刻印（無料）
             </div>
             <div className="text-[9.5px] text-neutral-500">
-              着用時は隠れる端から {DEFAULT_STAMP_MARGIN_END_CM}cm 内側（
-              {DEFAULT_STAMP_WIDTH_CM}×{DEFAULT_STAMP_HEIGHT_CM}cm）に印字
+              着用時は隠れる端から {HANERI_STAMP_MARGIN_END_CM.toFixed(1)}cm 内側（
+              {HANERI_STAMP_WIDTH_CM.toFixed(1)}×{HANERI_STAMP_HEIGHT_CM.toFixed(1)}cm）に印字
             </div>
           </div>
           <div className="inline-flex bg-neutral-100 p-0.5 border border-neutral-200 shrink-0">
@@ -2917,13 +2940,16 @@ export default function HaneriPage() {
                 <img
                   src={stampPreviewUrl}
                   alt="落款プレート刻印の仕上がり見本"
-                  className="w-full max-w-[300px] h-auto block"
+                  className="w-full max-w-[260px] h-auto block"
                 />
               ) : (
                 <div className="py-3 text-[10px] text-neutral-500">
                   見本を読み込み中...
                 </div>
               )}
+              <span className="px-1.5 py-0.5 text-[9px] font-mono bg-white/85 text-neutral-700">
+                実寸 {HANERI_STAMP_WIDTH_CM.toFixed(1)} × {HANERI_STAMP_HEIGHT_CM.toFixed(1)} cm（半衿用・小ぶりサイズ）
+              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -3101,7 +3127,7 @@ export default function HaneriPage() {
         <span className="block text-[13px] font-medium tracking-[0.08em]">
           {isSubmitting
             ? '確認シート作成・工房へ送信中...'
-            : 'この半襟で注文へ進む →'}
+            : 'この半衿で注文へ進む →'}
         </span>
         <span className="mt-0.5 block text-[10px] text-neutral-400">
           {haneriSpec.priceTaxIncluded}・確認シートを工房へ送信＆デザインID発行
@@ -3170,8 +3196,8 @@ export default function HaneriPage() {
         )}
       </div>
 
-      <p className="text-[10px] text-neutral-400">
-        ※モニター環境により実物と色味が異なって見える場合があります。
+      <p className="text-[10px] text-neutral-400 leading-relaxed">
+        ※画面上のプレビューは仕上がりイメージです。モニター環境や裁断・着付け位置により、実物の色味や柄の見え方が若干異なる場合があります。
       </p>
     </div>
   );
@@ -3224,7 +3250,7 @@ export default function HaneriPage() {
           <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-white/20">
             <div className="space-y-1">
               <span className="block font-mono text-[9px] text-neutral-300">
-                刻印
+                刻印（{HANERI_STAMP_WIDTH_CM.toFixed(1)}×{HANERI_STAMP_HEIGHT_CM.toFixed(1)}cm）
               </span>
               <div className="inline-flex border border-white/40">
                 <button
@@ -3319,7 +3345,7 @@ export default function HaneriPage() {
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="漆黒小千鳥の半襟"
+                    placeholder={DEFAULT_HANERI_TITLE}
                     className="w-44 bg-white text-neutral-950 px-2.5 py-1 text-[12px] border border-white focus:outline-none"
                   />
                 </div>
@@ -3361,7 +3387,7 @@ export default function HaneriPage() {
             <div className="hidden lg:flex px-4 py-2.5 border-b border-neutral-200 items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2.5">
                 <span className="px-2.5 py-1 text-[11px] font-medium tracking-[0.06em] bg-neutral-950 text-white">
-                  半襟
+                  半衿
                 </span>
                 <span className="font-mono text-[9.5px] tracking-[0.12em] text-neutral-400">
                   {printDims.widthCm} × {printDims.heightCm} cm /{' '}
@@ -3482,6 +3508,11 @@ export default function HaneriPage() {
                 </button>
               </div>
             </div>
+
+            {/* 見え方イメージ注釈（PC・スマホ共通） */}
+            <div className="border-b lg:border-b-0 lg:border-t border-neutral-200 bg-white px-3 py-1.5 text-[9.5px] text-neutral-500 leading-snug">
+              ※プレビューの見え方・柄の出方（折り目・重なり含む）はイメージです。
+            </div>
           </div>
 
           {debugAllowed && (
@@ -3545,7 +3576,13 @@ export default function HaneriPage() {
                     ? '・柄色 ' + formatColorShort(pattern.patternColor)
                     : ''}
                   {' / 落款刻印 '}
-                  {stampEnabled ? 'あり（無料）' : 'なし'}
+                  {stampEnabled
+                    ? 'あり（無料・' +
+                      HANERI_STAMP_WIDTH_CM.toFixed(1) +
+                      '×' +
+                      HANERI_STAMP_HEIGHT_CM.toFixed(1) +
+                      'cm）'
+                    : 'なし'}
                 </div>
               </div>
               {debugAllowed && (
@@ -3644,7 +3681,7 @@ export default function HaneriPage() {
 
       {/* モバイル専用：下部固定タブバー（柄・寸法を統合した4タブ構成） */}
       <nav
-        aria-label="半襟カスタム切替"
+        aria-label="半衿カスタム切替"
         className="lg:hidden shrink-0 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-4 h-[52px]">
@@ -3720,6 +3757,9 @@ export default function HaneriPage() {
                 onImageError={markImageFailed}
               />
             </div>
+            <p className="mt-2.5 text-[10px] text-neutral-500 text-center">
+              ※プレビューの見え方・柄の出方はイメージです。
+            </p>
           </div>
         </div>
       )}
