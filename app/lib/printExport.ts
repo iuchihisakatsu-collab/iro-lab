@@ -50,7 +50,7 @@ export interface PrintStampOptions {
   enabled?: boolean;
   /** 正式シリアル番号（例: "202701-001"）。未指定時は export 関数の serialNumber を使用 */
   formalSerial?: string;
-  /** 作品名・配色のタイトル（例: "漆黒小千鳥の帯揚げ"） */
+  /** 作品名・配色のタイトル（例: "カスタム帯揚げ"） */
   title?: string;
   /** 製作／発送年月（例: "2027.02"）。未指定時は誤印字防止のため日付を省略 */
   prodYearMonth?: string;
@@ -62,9 +62,9 @@ export interface PrintStampOptions {
   position?: PrintStampPosition;
   /** 配色テーマ（初期値: "light"＝生成白地＋墨二重枠 / "dark"＝墨地＋生成白枠 / "auto"＝端の色で自動反転） */
   theme?: PrintStampTheme;
-  /** プレート横幅 cm（初期値: 13.0） */
+  /** プレート横幅 cm（初期値: 帯揚げ 13.0 / 半衿 10.0） */
   widthCm?: number;
-  /** プレート縦幅 cm（初期値: 3.6） */
+  /** プレート縦幅 cm（初期値: 帯揚げ 3.6 / 半衿 2.8） */
   heightCm?: number;
   /** 短辺（端）からの安全余白 cm（初期値: 3.0） */
   marginEndCm?: number;
@@ -95,9 +95,16 @@ export const OBIAGE_TRICOLOR_CM = {
 
 export const DEFAULT_STAMP_BRAND_LABEL = 'IRO-LAB / GOFUKUYASAN';
 export const DEFAULT_STAMP_ORIGIN_LABEL = 'NIIGATA, JAPAN';
+
+// 帯揚げ（幅27cm）の標準落款プレート寸法
 export const DEFAULT_STAMP_WIDTH_CM = 13.0;
 export const DEFAULT_STAMP_HEIGHT_CM = 3.6;
 export const DEFAULT_STAMP_MARGIN_END_CM = 3.0;
+
+// 半衿（幅16cm）用の小ぶり落款プレート寸法（左右・端とも 3.0cm 余白）
+export const HANERI_STAMP_WIDTH_CM = 10.0;
+export const HANERI_STAMP_HEIGHT_CM = 2.8;
+export const HANERI_STAMP_MARGIN_END_CM = 3.0;
 
 // 完全な白・黒より生地に馴染む落款プレート配色
 const STAMP_PAPER_HEX = '#faf9f5';
@@ -118,9 +125,9 @@ export const PRINT_SPECS: Record<PrintItemId, PrintSpec> = {
   },
   haneri: {
     id: 'haneri',
-    label: '半襟',
-    widthCm: 27,
-    heightCm: 160,
+    label: '半衿',
+    widthCm: 16,
+    heightCm: 110,
     dpi: 150,
     note: '縦長 / 全面柄',
   },
@@ -133,6 +140,25 @@ export const PRINT_SPECS: Record<PrintItemId, PrintSpec> = {
     note: '縦長 / 1枚で1足分',
   },
 };
+
+export function getDefaultStampDimensions(itemId: 'obiage' | 'haneri'): {
+  widthCm: number;
+  heightCm: number;
+  marginEndCm: number;
+} {
+  if (itemId === 'haneri') {
+    return {
+      widthCm: HANERI_STAMP_WIDTH_CM,
+      heightCm: HANERI_STAMP_HEIGHT_CM,
+      marginEndCm: HANERI_STAMP_MARGIN_END_CM,
+    };
+  }
+  return {
+    widthCm: DEFAULT_STAMP_WIDTH_CM,
+    heightCm: DEFAULT_STAMP_HEIGHT_CM,
+    marginEndCm: DEFAULT_STAMP_MARGIN_END_CM,
+  };
+}
 
 export function createPlainSharedPattern(
   bgColor: string = OBIAGE_DEFAULT_END_HEX
@@ -302,7 +328,12 @@ function getRgbLuminance(hex: string): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-function clampValue(value: number | undefined, min: number, max: number, fallback: number): number {
+function clampValue(
+  value: number | undefined,
+  min: number,
+  max: number,
+  fallback: number
+): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
   return Math.max(min, Math.min(max, value));
 }
@@ -346,13 +377,25 @@ function resolveStampConfig(
     theme === 'dark' ||
     (theme === 'auto' && getRgbLuminance(targetBandBgColor) >= 145);
 
-  const widthCm = clampValue(options?.widthCm, 8.0, 23.0, DEFAULT_STAMP_WIDTH_CM);
-  const heightCm = clampValue(options?.heightCm, 2.4, 6.0, DEFAULT_STAMP_HEIGHT_CM);
+  const defaultDims = getDefaultStampDimensions(itemId);
+  const maxWidthCm = itemId === 'haneri' ? 14.0 : 23.0;
+  const widthCm = clampValue(
+    options?.widthCm,
+    7.0,
+    maxWidthCm,
+    defaultDims.widthCm
+  );
+  const heightCm = clampValue(
+    options?.heightCm,
+    2.0,
+    6.0,
+    defaultDims.heightCm
+  );
   const marginEndCm = clampValue(
     options?.marginEndCm,
     1.5,
     15.0,
-    DEFAULT_STAMP_MARGIN_END_CM
+    defaultDims.marginEndCm
   );
 
   return {
@@ -445,14 +488,15 @@ function renderStampPlateOnCanvas(
   pxPerMm: number,
   config: ResolvedStampConfig
 ): void {
-  const outerStroke = Math.max(2, Math.round(0.55 * pxPerMm));
-  const frameGap = Math.max(3, Math.round(1.0 * pxPerMm));
-  const innerStroke = Math.max(1, Math.round(0.28 * pxPerMm));
+  const scaleY = config.heightMm / (DEFAULT_STAMP_HEIGHT_CM * 10);
+  const frameScale = Math.min(1, scaleY);
+  const outerStroke = Math.max(2, Math.round(0.55 * frameScale * pxPerMm));
+  const frameGap = Math.max(2, Math.round(1.0 * frameScale * pxPerMm));
+  const innerStroke = Math.max(1, Math.round(0.28 * frameScale * pxPerMm));
   const innerInset = outerStroke + frameGap;
-  const padX = innerInset + innerStroke + Math.round(4.0 * pxPerMm);
+  const padX = innerInset + innerStroke + Math.round(4.0 * frameScale * pxPerMm);
   const maxTextW = Math.max(40, plateW - padX * 2);
   const centerX = plateX + plateW / 2;
-  const scaleY = config.heightMm / (DEFAULT_STAMP_HEIGHT_CM * 10);
 
   ctx.save();
   ctx.globalCompositeOperation = 'source-over';
@@ -483,12 +527,12 @@ function renderStampPlateOnCanvas(
 
   ctx.fillStyle = config.fgColor;
 
-  const line1Px = Math.max(12, Math.round(3.3 * pxPerMm * scaleY));
-  const line2Px = Math.max(16, Math.round(4.8 * pxPerMm * scaleY));
-  const line3Px = Math.max(12, Math.round(3.3 * pxPerMm * scaleY));
-  const minSmallPx = Math.max(10, Math.round(2.4 * pxPerMm * scaleY));
-  const minMainPx = Math.max(12, Math.round(3.0 * pxPerMm * scaleY));
-  const trackingPx = Math.max(0.5, 0.45 * pxPerMm * scaleY);
+  const line1Px = Math.max(11, Math.round(3.3 * pxPerMm * scaleY));
+  const line2Px = Math.max(14, Math.round(4.8 * pxPerMm * scaleY));
+  const line3Px = Math.max(11, Math.round(3.3 * pxPerMm * scaleY));
+  const minSmallPx = Math.max(9, Math.round(2.4 * pxPerMm * scaleY));
+  const minMainPx = Math.max(11, Math.round(3.0 * pxPerMm * scaleY));
+  const trackingPx = Math.max(0.4, 0.45 * pxPerMm * scaleY);
 
   if (config.metaLine) {
     drawTrackedCenteredText(
@@ -606,7 +650,11 @@ export function renderPrintStampPreviewDataUrl(params: {
   }
 }
 
-function estimateSvgTextWidthMm(text: string, fontSizeMm: number, letterSpacingMm: number): number {
+function estimateSvgTextWidthMm(
+  text: string,
+  fontSizeMm: number,
+  letterSpacingMm: number
+): number {
   let width = 0;
   const chars = Array.from(text);
   for (let i = 0; i < chars.length; i += 1) {
@@ -628,13 +676,17 @@ function buildPrintStampSvg(
       ? config.marginEndMm
       : heightMm - config.marginEndMm - config.heightMm;
 
-  const outerStroke = 0.55;
-  const frameGap = 1.0;
-  const innerStroke = 0.28;
-  const innerInset = outerStroke + frameGap;
-  const maxTextW = Math.max(10, config.widthMm - (innerInset + innerStroke + 4.0) * 2);
-  const cx = plateX + config.widthMm / 2;
   const scaleY = config.heightMm / (DEFAULT_STAMP_HEIGHT_CM * 10);
+  const frameScale = Math.min(1, scaleY);
+  const outerStroke = 0.55 * frameScale;
+  const frameGap = 1.0 * frameScale;
+  const innerStroke = 0.28 * frameScale;
+  const innerInset = outerStroke + frameGap;
+  const maxTextW = Math.max(
+    10,
+    config.widthMm - (innerInset + innerStroke + 4.0 * frameScale) * 2
+  );
+  const cx = plateX + config.widthMm / 2;
 
   const f1 = 3.3 * scaleY;
   const f2 = 4.8 * scaleY;
