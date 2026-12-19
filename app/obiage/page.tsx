@@ -8,7 +8,9 @@ import LabHeader from '../components/LabHeader';
 import { TRADITIONAL_COLORS } from '../lib/constants';
 import { getColorByHex, isLightColor } from '../lib/colors';
 import {
+  buildFactoryPrintUrl,
   generateDesignId,
+  getMakeshopProductBaseUrl,
   resolveOrderBatchSchedule,
   submitIroLabOrder,
 } from '../lib/orders/makeshop';
@@ -120,13 +122,17 @@ interface SpecTokenPayload {
   sp?: PrintStampPosition;
 }
 
-// 再調整中は true にして画面上に「サイズ・位置調整」ボタンを表示（確定後に false に戻すと ?debug=1 専用になります）
-const ENABLE_ADJUST_UI_BUTTON = true;
+// 本番確定済みのため通常は非表示（再調整したい時は /obiage?debug=1 で開けます）
+const ENABLE_ADJUST_UI_BUTTON = false;
 // 裏面（#f7f6f2＋裏透け30%＋四角座標更新）を反映させるため v2 に更新
 const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:obiage-adjust-draft:v2';
 
 // MakeShop 帯揚げ商品ページ（環境変数 NEXT_PUBLIC_MAKESHOP_OBIAGE_URL 未設定時のフォールバック）
-const MAKESHOP_OBIAGE_FALLBACK_URL = 'https://store.gofukuyasan.com/view/item/000000007441';
+const MAKESHOP_OBIAGE_FALLBACK_URL =
+  'https://store.gofukuyasan.com/view/item/000000007441?category_page_id=ct385';
+
+// 帯揚げ確定販売価格（税込）
+const OBIAGE_PRICE_TAX_INCLUDED = '7,700円（税込）';
 
 // 裏面（obiage01.png）の白生地ベース色と裏透け率初期値
 const BACK_FABRIC_BASE_HEX = '#f7f6f2';
@@ -1237,7 +1243,7 @@ function ObiageFullAdjustPanel({
     <div className="bg-white border-2 border-neutral-950 p-3.5 text-left space-y-3">
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
         <div>
-          <h4 className="text-[11.5px] font-semibold text-neutral-950">帯揚げ サイズ・位置調整モード</h4>
+          <h4 className="text-[11.5px] font-semibold text-neutral-950">DEBUG: 帯揚げ サイズ・位置調整（?debug=1 専用）</h4>
           <p className="text-[10px] text-neutral-500">調整内容は自動保存されます。決まったら下のボタンでコードをコピーしてください。</p>
         </div>
         <button type="button" onClick={onClose} className="shrink-0 px-2 py-1 border border-neutral-300 text-[10px] hover:border-neutral-950">閉じる ×</button>
@@ -1495,6 +1501,7 @@ export default function ObiagePage() {
   const [title, setTitle] = useState<string>(TRICOLOR_PRESETS[0].suggestedTitle);
   const [memo, setMemo] = useState<string>('');
   const [serialNumber, setSerialNumber] = useState<string>('');
+  const [currentBatchSchedule, setCurrentBatchSchedule] = useState<string>('');
 
   // 落款プレート刻印設定（お客さん切替＋工場PC用正式シリアル・製作年月）
   const [stampEnabled, setStampEnabled] = useState<boolean>(true);
@@ -1505,6 +1512,7 @@ export default function ObiagePage() {
   const [stampPreviewUrl, setStampPreviewUrl] = useState<string | null>(null);
 
   const [copyFeedback, setCopyFeedback] = useState<'idle' | 'copied' | 'error'>('idle');
+  const [copyIdFeedback, setCopyIdFeedback] = useState<'idle' | 'copied' | 'error'>('idle');
   const [copyGroupFeedback, setCopyGroupFeedback] = useState<'idle' | 'copied' | 'error'>('idle');
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isPrinting, setIsPrinting] = useState<boolean>(false);
@@ -1520,38 +1528,48 @@ export default function ObiagePage() {
   } | null>(null);
 
   const copyTimerRef = useRef<number | null>(null);
+  const idCopyTimerRef = useRef<number | null>(null);
   const groupCopyTimerRef = useRef<number | null>(null);
   const blurTimerRef = useRef<number | null>(null);
   const printDims = useMemo(() => getPrintDimensions('obiage'), []);
-  const currentBatchSchedule = useMemo(() => resolveOrderBatchSchedule(), []);
 
   const markImageFailed = useCallback((src: string) => setFailedSrcs((p) => (p[src] ? p : { ...p, [src]: true })), []);
 
   useEffect(() => {
     setSerialNumber(generateDesignId('obiage'));
+    setCurrentBatchSchedule(resolveOrderBatchSchedule());
     setRecentColors(loadRecentColors());
-    if (typeof window !== 'undefined') {
-      try {
-        const rawDraft = window.localStorage.getItem(ADJUST_DRAFT_STORAGE_KEY);
-        if (rawDraft) {
-          const parsed = JSON.parse(rawDraft) as { stageView?: ObiageStageView; groups?: ObiageLayerGroupSpec[]; backBleedPct?: number };
-          if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
-            setStageView({
-              zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
-              offsetX: Math.max(-30, Math.min(30, parsed.stageView.offsetX ?? 0)),
-              offsetY: Math.max(-30, Math.min(30, parsed.stageView.offsetY ?? 0)),
-            });
-          }
-          if (Array.isArray(parsed.groups) && parsed.groups.length === INITIAL_OBIAGE_GROUPS.length) setGroups(cloneGroups(parsed.groups));
-          if (typeof parsed.backBleedPct === 'number') setBackBleedPct(Math.max(0, Math.min(100, parsed.backBleedPct)));
-        }
-      } catch {}
-      setDraftHydrated(true);
 
+    const clearAllTimers = () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (idCopyTimerRef.current !== null) window.clearTimeout(idCopyTimerRef.current);
+      if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
+      if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
+    };
+
+    if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('debug') === '1' || params.get('adjust') === '1') {
+      const dbg = params.get('debug') === '1' || params.get('adjust') === '1';
+
+      if (dbg) {
         setDebugAllowed(true);
         setShowAdjustPanel(true);
+        try {
+          const rawDraft = window.localStorage.getItem(ADJUST_DRAFT_STORAGE_KEY);
+          if (rawDraft) {
+            const parsed = JSON.parse(rawDraft) as { stageView?: ObiageStageView; groups?: ObiageLayerGroupSpec[]; backBleedPct?: number };
+            if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
+              setStageView({
+                zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
+                offsetX: Math.max(-30, Math.min(30, parsed.stageView.offsetX ?? 0)),
+                offsetY: Math.max(-30, Math.min(30, parsed.stageView.offsetY ?? 0)),
+              });
+            }
+            if (Array.isArray(parsed.groups) && parsed.groups.length === INITIAL_OBIAGE_GROUPS.length) setGroups(cloneGroups(parsed.groups));
+            if (typeof parsed.backBleedPct === 'number') setBackBleedPct(Math.max(0, Math.min(100, parsed.backBleedPct)));
+          }
+        } catch {}
+        setDraftHydrated(true);
       }
 
       const printFlag = params.get('print') === '1';
@@ -1568,11 +1586,7 @@ export default function ObiagePage() {
           if (decoded.st) setStampTheme(decoded.st);
           if (decoded.sp) setStampPosition(decoded.sp);
           setIsPrintMode(printFlag);
-          return () => {
-            if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-            if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
-            if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-          };
+          return clearAllTimers;
         }
       }
       if (printFlag) setIsPrintMode(true);
@@ -1593,17 +1607,13 @@ export default function ObiagePage() {
         }
       }
     }
-    return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      if (groupCopyTimerRef.current !== null) window.clearTimeout(groupCopyTimerRef.current);
-      if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-    };
+    return clearAllTimers;
   }, []);
 
   useEffect(() => {
-    if (!draftHydrated || typeof window === 'undefined') return;
+    if (!debugAllowed || !draftHydrated || typeof window === 'undefined') return;
     try { window.localStorage.setItem(ADJUST_DRAFT_STORAGE_KEY, JSON.stringify({ stageView, groups, backBleedPct })); } catch {}
-  }, [draftHydrated, stageView, groups, backBleedPct]);
+  }, [debugAllowed, draftHydrated, stageView, groups, backBleedPct]);
 
   useEffect(() => subscribeSharedPattern(() => {}), []);
 
@@ -1722,8 +1732,7 @@ export default function ObiagePage() {
 
   const buildSpecUrl = useCallback((designId?: string): string => {
     const token = buildSpecToken(designId || serialNumber || 'IRO-OB');
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return origin + '/obiage?print=1&spec=' + token;
+    return buildFactoryPrintUrl('obiage', token);
   }, [buildSpecToken, serialNumber]);
 
   const fullSpecSummary = useMemo(() => {
@@ -1735,13 +1744,14 @@ export default function ObiagePage() {
     const lines = mode === 'tricolor'
       ? [
           'アイテム: 帯揚げ（トリコロール / 比率 ' + OBIAGE_TRICOLOR_CM.sideA + ' : ' + OBIAGE_TRICOLOR_CM.center + ' : ' + OBIAGE_TRICOLOR_CM.sideB + ' cm）',
+          '販売価格: ' + OBIAGE_PRICE_TAX_INCLUDED,
           sizeLine, stampLine,
           '【端A（' + OBIAGE_TRICOLOR_CM.sideA + 'cm）】\n' + tricolorOutputs.sideA.specSummary,
           '【中央（' + OBIAGE_TRICOLOR_CM.center + 'cm）】\n' + tricolorOutputs.center.specSummary,
           '【端B（' + OBIAGE_TRICOLOR_CM.sideB + 'cm）】\n' + tricolorOutputs.sideB.specSummary,
           backLine,
         ]
-      : ['アイテム: 帯揚げ（全面同柄）', sizeLine, stampLine, singleOutput.specSummary, backLine];
+      : ['アイテム: 帯揚げ（全面同柄）', '販売価格: ' + OBIAGE_PRICE_TAX_INCLUDED, sizeLine, stampLine, singleOutput.specSummary, backLine];
     if (memo.trim()) lines.push('メモ: ' + memo.trim());
     return lines.join('\n');
   }, [mode, tricolorOutputs, singleOutput, backBleedPct, memo, printDims, stampEnabled, stampPosLabel, stampThemeLabel]);
@@ -1828,9 +1838,27 @@ export default function ObiagePage() {
     setShowAdjustPanel((prev) => { const next = !prev; if (next) setMobileTab('preview'); return next; });
   };
 
+  const handleCopyDesignId = async (idToCopy: string) => {
+    try {
+      await navigator.clipboard.writeText(idToCopy);
+      setCopyIdFeedback('copied');
+    } catch {
+      setCopyIdFeedback('error');
+    }
+    if (idCopyTimerRef.current !== null) window.clearTimeout(idCopyTimerRef.current);
+    idCopyTimerRef.current = window.setTimeout(() => setCopyIdFeedback('idle'), 2500);
+  };
+
   const handleCopySpec = async () => {
-    try { await navigator.clipboard.writeText('ID: ' + (serialNumber || 'IRO-OB') + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl()); setCopyFeedback('copied'); }
-    catch { setCopyFeedback('error'); }
+    const currentId = serialNumber || generateDesignId('obiage');
+    try {
+      await navigator.clipboard.writeText(
+        'デザインID: ' + currentId + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary + '\nプリント出力URL（PC用）: ' + buildSpecUrl(currentId)
+      );
+      setCopyFeedback('copied');
+    } catch {
+      setCopyFeedback('error');
+    }
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     copyTimerRef.current = window.setTimeout(() => setCopyFeedback('idle'), 2500);
   };
@@ -1873,8 +1901,11 @@ export default function ObiagePage() {
     let flatCanvas: HTMLCanvasElement | null = null;
     let noStampCanvas: HTMLCanvasElement | null = null;
     try {
-      const id = serialNumber || generateDesignId('obiage');
-      if (!serialNumber) setSerialNumber(id);
+      const id = generateDesignId('obiage');
+      setSerialNumber(id);
+
+      const resolvedBatch = resolveOrderBatchSchedule();
+      setCurrentBatchSchedule(resolvedBatch);
 
       // 1. 立体プレビュー合成（白生地 #f7f6f2＋裏透け30% 反映済み）
       const previewDataUrl = await renderObiageCompositePngDataUrl({
@@ -1937,9 +1968,9 @@ export default function ObiagePage() {
         title: trimmedTitle,
         layoutLabel: mode === 'tricolor' ? 'トリコロール（40:100:40cm）' : '全面同柄',
         dimensions: OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm',
-        priceTaxIncluded: '6,600円（税込）',
+        priceTaxIncluded: OBIAGE_PRICE_TAX_INCLUDED,
         hankoText: stampEnabled ? trimmedTitle + '（' + stampPosLabel + '・' + stampThemeLabel + '）' : 'なし',
-        batchSchedule: currentBatchSchedule,
+        batchSchedule: resolvedBatch,
         specLines,
         previewSource: previewImg,
         previewCaption: '立体プレビュー（裏面：白生地 ' + BACK_FABRIC_BASE_HEX + '＋裏透け' + Math.round(backBleedPct) + '%）',
@@ -1955,6 +1986,9 @@ export default function ObiagePage() {
       // 5. Vercel Blob（Public）保存 → Resend 工房通知 → MakeShop URL生成
       const token = buildSpecToken(id);
       const printUrl = buildSpecUrl(id);
+      const makeshopBaseUrl =
+        getMakeshopProductBaseUrl('obiage') || MAKESHOP_OBIAGE_FALLBACK_URL;
+
       const order = await submitIroLabOrder({
         itemType: 'obiage',
         title: trimmedTitle,
@@ -1965,10 +1999,10 @@ export default function ObiagePage() {
         specSummary: fullSpecSummary,
         layoutLabel: mode === 'tricolor' ? 'トリコロール（40:100:40cm）' : '全面同柄',
         dimensions: OBIAGE_WIDTH_CM + '×' + OBIAGE_TOTAL_LENGTH_CM + 'cm',
-        priceTaxIncluded: '6,600円（税込）',
+        priceTaxIncluded: OBIAGE_PRICE_TAX_INCLUDED,
         hankoText: stampEnabled ? trimmedTitle + ' / ' + stampPosLabel + '・' + stampThemeLabel : 'なし',
         note: memo.trim() || undefined,
-        makeshopBaseUrl: process.env.NEXT_PUBLIC_MAKESHOP_OBIAGE_URL || MAKESHOP_OBIAGE_FALLBACK_URL,
+        makeshopBaseUrl,
         details: mode === 'tricolor'
           ? {
               '端A（40cm）': tricolorOutputs.sideA.patternLabel + ' / ' + formatColorShort(tricolorBlocks.sideA.bgColor),
@@ -1986,8 +2020,12 @@ export default function ObiagePage() {
         requireEmailSuccess: true,
       });
 
+      // 6. MakeShop の名入れ欄へそのまま貼り付けられるようデザインIDを自動コピー
       try {
-        await navigator.clipboard.writeText('ID: ' + order.designId + '\n品名: ' + trimmedTitle + '\n' + fullSpecSummary + '\nプリント出力URL: ' + order.printUrl);
+        await navigator.clipboard.writeText(order.designId);
+        setCopyIdFeedback('copied');
+        if (idCopyTimerRef.current !== null) window.clearTimeout(idCopyTimerRef.current);
+        idCopyTimerRef.current = window.setTimeout(() => setCopyIdFeedback('idle'), 4000);
       } catch {}
 
       setSubmitResult({
@@ -1995,7 +2033,7 @@ export default function ObiagePage() {
         sheetImageUrl: order.sheetImageUrl,
         redirectUrl: order.makeshopUrl || undefined,
         batchSchedule: order.batchSchedule,
-        message: '確認シートの保存と工房へのメール送信が完了しました。\n下のボタンから注文画面へ進むと、デザインID（' + order.designId + '）が自動入力されます。',
+        message: '下のボタンから MakeShop 購入ページを開き、「名入れ欄」に上記デザインIDが入力されているかご確認（未反映時は貼り付け）のうえ決済を完了してください。',
       });
     } catch (e: unknown) {
       setSubmitError(e instanceof Error ? e.message : 'データ送信処理に失敗しました。');
@@ -2060,8 +2098,8 @@ export default function ObiagePage() {
           <div className="text-[9.5px] text-neutral-500">帯に隠れる端（{DEFAULT_STAMP_MARGIN_END_CM.toFixed(1)}cm内側）に印字</div>
         </div>
         <div className="inline-flex shrink-0 border border-neutral-300 bg-white p-0.5">
-          <button type="button" onClick={() => setStampEnabled(true)} className={'px-2.5 py-1 text-[10px] ' + (stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>あり</button>
-          <button type="button" onClick={() => setStampEnabled(false)} className={'px-2.5 py-1 text-[10px] ' + (!stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>なし</button>
+          <button type="button" onClick={() => { setStampEnabled(true); setSubmitResult(null); }} className={'px-2.5 py-1 text-[10px] ' + (stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>あり</button>
+          <button type="button" onClick={() => { setStampEnabled(false); setSubmitResult(null); }} className={'px-2.5 py-1 text-[10px] ' + (!stampEnabled ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-600')}>なし</button>
         </div>
       </div>
 
@@ -2081,7 +2119,7 @@ export default function ObiagePage() {
               <div className="font-mono text-[8.5px] text-neutral-500">配色</div>
               <div className="grid grid-cols-3 gap-1">
                 {STAMP_THEME_OPTIONS.map((opt) => (
-                  <button key={opt.value} type="button" onClick={() => setStampTheme(opt.value)} className={'py-1 text-[10px] border ' + (stampTheme === opt.value ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
+                  <button key={opt.value} type="button" onClick={() => { setStampTheme(opt.value); setSubmitResult(null); }} className={'py-1 text-[10px] border ' + (stampTheme === opt.value ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
                     {opt.shortLabel}
                   </button>
                 ))}
@@ -2090,10 +2128,10 @@ export default function ObiagePage() {
             <div className="space-y-1">
               <div className="font-mono text-[8.5px] text-neutral-500">配置する端</div>
               <div className="grid grid-cols-2 gap-1">
-                <button type="button" onClick={() => setStampPosition('bottom')} className={'py-1 text-[10px] border ' + (stampPosition === 'bottom' ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
+                <button type="button" onClick={() => { setStampPosition('bottom'); setSubmitResult(null); }} className={'py-1 text-[10px] border ' + (stampPosition === 'bottom' ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
                   {mode === 'tricolor' ? '下端（端B）' : '下端側'}
                 </button>
-                <button type="button" onClick={() => setStampPosition('top')} className={'py-1 text-[10px] border ' + (stampPosition === 'top' ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
+                <button type="button" onClick={() => { setStampPosition('top'); setSubmitResult(null); }} className={'py-1 text-[10px] border ' + (stampPosition === 'top' ? 'bg-neutral-950 text-white border-neutral-950 font-medium' : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-500')}>
                   {mode === 'tricolor' ? '上端（端A）' : '上端側'}
                 </button>
               </div>
@@ -2115,8 +2153,8 @@ export default function ObiagePage() {
   const renderModeAndPresets = (compact: boolean) => (
     <div className="space-y-3">
       <div className="bg-white border border-neutral-200 p-0.5 flex">
-        <button type="button" onClick={() => { setMode('tricolor'); setSyncNotice(null); }} className={'flex-1 py-2 text-[11px] ' + (mode === 'tricolor' ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-500 hover:text-neutral-950')}>トリコロール（3面）</button>
-        <button type="button" onClick={() => { setMode('single'); setSyncNotice(null); publishShared(singlePattern); }} className={'flex-1 py-2 text-[11px] ' + (mode === 'single' ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-500 hover:text-neutral-950')}>単体（全面同柄）</button>
+        <button type="button" onClick={() => { setMode('tricolor'); setSyncNotice(null); setSubmitResult(null); }} className={'flex-1 py-2 text-[11px] ' + (mode === 'tricolor' ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-500 hover:text-neutral-950')}>トリコロール（3面）</button>
+        <button type="button" onClick={() => { setMode('single'); setSyncNotice(null); setSubmitResult(null); publishShared(singlePattern); }} className={'flex-1 py-2 text-[11px] ' + (mode === 'single' ? 'bg-neutral-950 text-white font-medium' : 'text-neutral-500 hover:text-neutral-950')}>単体（全面同柄）</button>
       </div>
       <div className={compact ? 'space-y-2' : 'bg-white border border-neutral-200 px-4 py-3 space-y-2'}>
         <div className="flex justify-between items-baseline">
@@ -2308,17 +2346,18 @@ export default function ObiagePage() {
           <span className="font-mono text-[9.5px] text-neutral-400 tabular-nums">{serialNumber}</span>
         </div>
       </div>
-      <div className="border border-neutral-200 bg-neutral-50 px-3 py-2 text-[10.5px] leading-relaxed text-neutral-700 space-y-0.5">
-        <div className="flex justify-between items-baseline">
+      <div className="border border-neutral-200 bg-white px-3 py-2.5 text-[10.5px] leading-relaxed text-neutral-700 space-y-1">
+        <div className="flex justify-between items-baseline gap-2">
           <span className="font-medium text-neutral-900">イロラボ 帯揚げ（{OBIAGE_WIDTH_CM}×{OBIAGE_TOTAL_LENGTH_CM}cm）</span>
-          <span className="font-semibold text-neutral-950">6,600円（税込）</span>
+          <span className="text-[13px] font-semibold text-neutral-950 tabular-nums">{OBIAGE_PRICE_TAX_INCLUDED}</span>
         </div>
-        <div className="text-[9.5px] text-neutral-600">{currentBatchSchedule}</div>
+        {currentBatchSchedule && <div className="text-[10px] text-neutral-600">{currentBatchSchedule}</div>}
         <div className="text-[9.5px] text-[#8b1e2a] font-medium">第1回予約分（〜2027年1月31日締切）：全国送料無料・クリックポスト発送（代引き不可）</div>
+        <div className="text-[9.5px] text-neutral-500">※受注生産のため、ご着用予定がお決まりの方は注文早めにお手続きください。</div>
       </div>
       <div>
         <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（落款プレートに印字）</label>
-        <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => setTitle(e.target.value)} placeholder="例：漆黒小千鳥の帯揚げ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
+        <input id={idPrefix + '-title'} type="text" value={title} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => { setTitle(e.target.value); setSubmitResult(null); }} placeholder="例：漆黒小千鳥の帯揚げ" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[13px] font-medium focus:border-neutral-950 focus:outline-none" />
       </div>
 
       {/* 落款プレート刻印（あり/なし切替・作品名プレビュー） */}
@@ -2326,28 +2365,60 @@ export default function ObiagePage() {
 
       <div>
         <label htmlFor={idPrefix + '-memo'} className="block font-mono text-[9px] text-neutral-400 mb-1">NOTE / ご希望メモ（任意）</label>
-        <textarea id={idPrefix + '-memo'} rows={2} value={memo} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => setMemo(e.target.value)} placeholder="ご要望があればご記入ください" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[12px] focus:border-neutral-950 focus:outline-none" />
+        <textarea id={idPrefix + '-memo'} rows={2} value={memo} onFocus={handleInputFocus} onBlur={handleInputBlur} onChange={(e) => { setMemo(e.target.value); setSubmitResult(null); }} placeholder="ご要望があればご記入ください" className="w-full border border-neutral-200 bg-white px-3 py-2 text-[12px] focus:border-neutral-950 focus:outline-none" />
       </div>
       {submitError && <div className="border border-red-200 bg-white px-3 py-2 text-[11px] text-red-700">{submitError}</div>}
       {submitResult && (
-        <div className="border border-emerald-300 bg-emerald-50/50 p-3 text-[11.5px] space-y-2">
-          <p className="whitespace-pre-line text-neutral-900">{submitResult.message}</p>
-          <div className="text-[10.5px] text-neutral-700 font-mono">ID: {submitResult.designId}</div>
-          <div className="flex flex-wrap gap-2">
+        <div className="border border-neutral-950 bg-white p-3.5 text-[11.5px] space-y-2.5">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200">
+            <span className="font-semibold text-neutral-950">工房へのデザインデータ送信が完了しました</span>
+            <span className="font-mono text-[9.5px] text-neutral-500">STEP 2 / 3 完了</span>
+          </div>
+
+          <div className="bg-neutral-50 border border-neutral-200 p-2.5 space-y-1.5">
+            <div className="font-mono text-[9px] text-neutral-500">DESIGN ID（MakeShop の名入れ欄へ貼り付けてください）</div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[13px] font-bold text-neutral-950 break-all">{submitResult.designId}</span>
+              <button
+                type="button"
+                onClick={() => handleCopyDesignId(submitResult.designId)}
+                className="shrink-0 border border-neutral-950 bg-white px-2.5 py-1 text-[10px] font-medium text-neutral-950 hover:bg-neutral-100"
+              >
+                {copyIdFeedback === 'copied' ? 'コピー済み' : copyIdFeedback === 'error' ? 'コピー失敗' : 'IDをコピー'}
+              </button>
+            </div>
+          </div>
+
+          <p className="whitespace-pre-line text-[10.5px] text-neutral-600 leading-relaxed">
+            {submitResult.message}
+            {'\n'}発送枠目安：{submitResult.batchSchedule}
+          </p>
+
+          <div className="flex flex-col gap-2 pt-0.5">
             {submitResult.redirectUrl && (
-              <a href={submitResult.redirectUrl} className="inline-block bg-neutral-950 px-3.5 py-2 text-[11px] font-medium text-white hover:bg-neutral-800">
-                ゴフクヤサン注文画面へ進む →
+              <a
+                href={submitResult.redirectUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full block text-center bg-neutral-950 px-4 py-2.5 text-[12px] font-medium tracking-[0.06em] text-white hover:bg-neutral-800"
+              >
+                MakeShop 購入ページへ進む →
               </a>
             )}
-            <a href={submitResult.sheetImageUrl} target="_blank" rel="noopener noreferrer" className="inline-block border border-neutral-300 bg-white px-3 py-2 text-[11px] text-neutral-800 hover:border-neutral-950">
-              確認シート画像を見る
+            <a
+              href={submitResult.sheetImageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full block text-center border border-neutral-300 bg-white px-3 py-1.5 text-[10.5px] text-neutral-700 hover:border-neutral-950"
+            >
+              送信した確認シートPNGを見る
             </a>
           </div>
         </div>
       )}
       <button type="button" onClick={handleSubmitOrder} disabled={isSubmitting || missingImages.length > 0} className="w-full bg-neutral-950 py-3 px-4 text-center text-white hover:bg-neutral-800 disabled:opacity-50">
-        <span className="block text-[13px] font-medium tracking-[0.08em]">{isSubmitting ? '確認シート作成・送信中...' : 'この帯揚げで注文へ進む →'}</span>
-        <span className="mt-0.5 block text-[10px] text-neutral-400">確認シート保存＆工房送信 → MakeShop注文画面へ</span>
+        <span className="block text-[13px] font-medium tracking-[0.08em]">{isSubmitting ? '確認シート作成・工房へ送信中...' : 'この帯揚げで注文へ進む →'}</span>
+        <span className="mt-0.5 block text-[10px] text-neutral-400">{OBIAGE_PRICE_TAX_INCLUDED}・確認シートを工房へ送信＆デザインID発行</span>
       </button>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={handleCopySpec} className="border border-neutral-300 bg-white py-2 text-[11px] hover:border-neutral-950">{copyFeedback === 'copied' ? 'コピー完了' : copyFeedback === 'error' ? 'コピー失敗' : '仕様をコピー'}</button>
@@ -2377,7 +2448,7 @@ export default function ObiagePage() {
 
   return (
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle="イロラボ｜帯揚げ（40:100:40）× 伝統色114色 × 幾何学7柄" />
+      <LabHeader subtitle={'イロラボ｜帯揚げ（40:100:40）× 伝統色' + String(TRADITIONAL_COLORS.length) + '色 × 幾何学7柄'} />
 
       {/* 工場PC用プリント出力バー（?print=1） */}
       {isPrintMode && (
