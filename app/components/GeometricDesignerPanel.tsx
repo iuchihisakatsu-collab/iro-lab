@@ -14,7 +14,8 @@ export type GeometricPatternId =
   | 'stripe_h'
   | 'grid'
   | 'polkadot'
-  | 'shippo';
+  | 'shippo'
+  | 'chidori';
 
 export interface GeometricDesignState {
   patternId: GeometricPatternId;
@@ -139,6 +140,16 @@ export const GEOMETRIC_PATTERNS: GeometricPatternMeta[] = [
     secondaryStep: 0.5,
     secondaryDefault: 2,
   },
+  {
+    id: 'chidori',
+    label: '千鳥格子',
+    subLabel: 'Houndstooth',
+    primaryLabel: '1リピート幅',
+    primaryMin: 8,
+    primaryMax: 120,
+    primaryStep: 4,
+    primaryDefault: 24,
+  },
 ];
 
 export const DEFAULT_GEOMETRIC_DESIGN: GeometricDesignState = {
@@ -248,6 +259,17 @@ export function buildGeometricPatternOutput(
       sizeDesc = `輪の径 ${p}mm・線幅 ${sw}mm`;
       break;
     }
+    case 'chidori': {
+      const p = Math.max(8, Math.round(state.primaryMm));
+      tileSizeMm = p;
+      const u = p / 4;
+      body =
+        `<polygon points="0,0 ${u * 3},0 ${u * 2},${u} ${u * 2},${u * 2} ${u},${u * 2} 0,${u * 3}" fill="${fg}" />` +
+        `<polygon points="${u * 4},0 ${u * 4},${u} ${u * 3},${u * 2} ${u * 2},${u * 2}" fill="${fg}" />` +
+        `<polygon points="${u * 2},${u * 2} ${u * 2},${u * 3} ${u},${u * 4} 0,${u * 4}" fill="${fg}" />`;
+      sizeDesc = `1リピート ${tileSizeMm}mm`;
+      break;
+    }
   }
 
   const svgString =
@@ -302,6 +324,7 @@ function PatternThumbnail({
       grid: { p: 3, s: 10 },
       polkadot: { p: 7, s: 9 },
       shippo: { p: 20, s: 2 },
+      chidori: { p: 16, s: 16 },
     };
     const cfg = thumbSizes[patternId];
     return buildGeometricPatternOutput({
@@ -397,7 +420,7 @@ export default function GeometricDesignerPanel({
       <section className="space-y-2 border border-[#c9beaa] bg-[#fbf8f1] p-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-semibold tracking-[0.14em] text-[#26211c]">
-            {heading}（6種）
+            {heading}（{GEOMETRIC_PATTERNS.length}種）
           </h3>
           <span className="text-[10px] tracking-wider text-[#6b6157]">
             1リピート：{output.tileSizeMm}mm 角
