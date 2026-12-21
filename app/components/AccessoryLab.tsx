@@ -39,6 +39,13 @@ interface AccessoryConfig {
   presets: AccessoryPreset[];
 }
 
+interface PersistedAccessoryState {
+  design: GeometricDesignState;
+  title: string;
+  memo: string;
+  coordHex: string;
+}
+
 const ACCESSORY_CONFIGS: Record<AccessoryItemType, AccessoryConfig> = {
   haneri: {
     label: '半襟',
@@ -51,7 +58,7 @@ const ACCESSORY_CONFIGS: Record<AccessoryItemType, AccessoryConfig> = {
     previewNote:
       '顔まわりに一番近いパーツです。1リピートの寸法を小さめにすると繊細に、大きめにすると個性的に映ります。',
     description:
-      '日本の伝統色114色と6種の幾何学パターンをミリ単位で調整し、自分だけの半襟を設計できます。',
+      '日本の伝統色114色と7種の幾何学パターンをミリ単位で調整し、自分だけの半襟を設計できます。',
     careNote:
       '実際の仕上がり寸法・縫い代位置は裁断・縫製仕様により前後する場合があります。',
     coordLabel: '合わせ着物（衿元の配色参考）',
@@ -122,7 +129,7 @@ const ACCESSORY_CONFIGS: Record<AccessoryItemType, AccessoryConfig> = {
     previewNote:
       '帯の上からのぞくのは中央の約7cm幅が目安です。平面スワッチや拡大率で、折り畳んだときの柄の見え方をご確認ください。',
     description:
-      '日本の伝統色114色と6種の幾何学パターンをミリ単位で調整し、コーディネートに合わせた帯揚げを設計できます。',
+      '日本の伝統色114色と7種の幾何学パターンをミリ単位で調整し、コーディネートに合わせた帯揚げを設計できます。',
     careNote:
       '実際の仕上がり寸法・端始末仕様は生産ロットや生地種により前後する場合があります。',
     coordLabel: '合わせ帯（帯上の差し色参考）',
@@ -197,6 +204,31 @@ function createSerialId(prefix: string): string {
   return `IRO-${prefix}-${num}`;
 }
 
+function saveAccessoryStateToSession(
+  key: string,
+  state: PersistedAccessoryState
+): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.sessionStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // ストレージ制限時も本体動作は継続
+  }
+}
+
+function loadAccessoryStateFromSession(
+  key: string
+): Partial<PersistedAccessoryState> | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as Partial<PersistedAccessoryState>;
+  } catch {
+    return null;
+  }
+}
+
 export interface AccessoryLabProps {
   itemType: AccessoryItemType;
   pageTitle?: string;
@@ -215,7 +247,9 @@ export default function AccessoryLab({
   showHeader = true,
 }: AccessoryLabProps) {
   const config = ACCESSORY_CONFIGS[itemType];
+  const stateStorageKey = `iro_lab_accessory_state_v1_${itemType}`;
 
+  const [isStateRestored, setIsStateRestored] = useState(false);
   const [design, setDesign] = useState<GeometricDesignState>(
     initialDesign ?? config.defaultDesign
   );
@@ -234,6 +268,29 @@ export default function AccessoryLab({
   } | null>(null);
 
   const copyTimerRef = useRef<number | null>(null);
+
+  // タブ移動時のリセット防止：sessionStorage から前回の状態を復元
+  useEffect(() => {
+    const saved = loadAccessoryStateFromSession(stateStorageKey);
+    if (saved) {
+      if (saved.design) setDesign(saved.design);
+      if (typeof saved.title === 'string') setTitle(saved.title);
+      if (typeof saved.memo === 'string') setMemo(saved.memo);
+      if (typeof saved.coordHex === 'string') setCoordHex(saved.coordHex);
+    }
+    setIsStateRestored(true);
+  }, [stateStorageKey]);
+
+  // 状態変更のたびに sessionStorage へ自動保存（復元完了後のみ）
+  useEffect(() => {
+    if (!isStateRestored) return;
+    saveAccessoryStateToSession(stateStorageKey, {
+      design,
+      title,
+      memo,
+      coordHex,
+    });
+  }, [isStateRestored, stateStorageKey, design, title, memo, coordHex]);
 
   useEffect(() => {
     setSerialNumber(createSerialId(config.idPrefix));
