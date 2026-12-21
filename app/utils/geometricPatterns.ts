@@ -126,6 +126,25 @@ export function generateCheckerSvg({
   </svg>`;
 }
 
+export function generateHoundstoothSvg({
+  blockSize,
+  bgColor,
+  checkColor,
+}: {
+  blockSize: number;
+  bgColor: string;
+  checkColor: string;
+}): string {
+  const size = Math.max(4, blockSize * 2);
+  const u = size / 4;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+    <rect x="-1" y="-1" width="${size + 2}" height="${size + 2}" fill="${bgColor}" />
+    <polygon points="0,0 ${u * 3},0 ${u * 2},${u} ${u * 2},${u * 2} ${u},${u * 2} 0,${u * 3}" fill="${checkColor}" />
+    <polygon points="${u * 4},0 ${u * 4},${u} ${u * 3},${u * 2} ${u * 2},${u * 2}" fill="${checkColor}" />
+    <polygon points="${u * 2},${u * 2} ${u * 2},${u * 3} ${u},${u * 4} 0,${u * 4}" fill="${checkColor}" />
+  </svg>`;
+}
+
 export async function svgToHighResPng(svgString: string, size: number = 2400): Promise<string> {
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined') {
