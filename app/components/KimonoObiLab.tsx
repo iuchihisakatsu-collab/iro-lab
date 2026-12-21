@@ -28,6 +28,14 @@ import {
   submitIroLabOrder,
   type IroLabItemType,
 } from '../lib/orders/makeshop';
+import {
+  isPatternSyncEnabled,
+  loadSharedPattern,
+  saveSharedPattern,
+  subscribeSharedPattern,
+  type LabItemId,
+  type SharedPatternState,
+} from '../lib/sharedPattern';
 import LabHeader from './LabHeader';
 import PreviewArea from './preview/PreviewArea';
 import GeometricControlPanel from './controls/GeometricControlPanel';
@@ -74,6 +82,7 @@ interface PersistedLabState {
   kimonoObiageColor: string;
   kimonoObiColor: string;
   patternTitle: string;
+  updatedAt: number;
 }
 
 const ITEM_LABELS: Record<KimonoObiItemType, string> = {
@@ -188,21 +197,21 @@ function loadSyncedObiFromStorage(): string | null {
   }
 }
 
-function saveLabStateToSession(key: string, state: PersistedLabState): void {
+function saveLabStateToLocal(key: string, state: PersistedLabState): void {
   try {
     if (typeof window === 'undefined') return;
-    window.sessionStorage.setItem(key, JSON.stringify(state));
+    window.localStorage.setItem(key, JSON.stringify(state));
   } catch {
     // ストレージ制限時も本体動作は継続
   }
 }
 
-function loadLabStateFromSession(
+function loadLabStateFromLocal(
   key: string
 ): Partial<PersistedLabState> | null {
   try {
     if (typeof window === 'undefined') return null;
-    const raw = window.sessionStorage.getItem(key);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw) as Partial<PersistedLabState>;
   } catch {
@@ -247,7 +256,11 @@ function KimonoObiLabContent({
     [allowedKey]
   );
 
-  const stateStorageKey = 'iro_lab_ui_state_v1_' + allowedKey;
+  const labSourceItem: LabItemId =
+    resolvedAllowedItems.length === 1 && resolvedAllowedItems[0] === 'kimono'
+      ? 'kimono'
+      : 'obi';
+  const stateStorageKey = 'iro-lab:page-state:v1:' + labSourceItem;
 
   const searchParams = useSearchParams();
   const urlItemParam = searchParams.get('item');
@@ -321,10 +334,44 @@ function KimonoObiLabContent({
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const prevUrlItemRef = useRef<KimonoObiItemType>(initialItem);
   const hasInitializedObiSyncRef = useRef<boolean>(false);
+  // 初期復元直後の1回目はデフォルト値で sharedPattern / localStorage を上書きしない
+  const skipNextPersistRef = useRef<boolean>(true);
+  const lastAppliedSharedTsRef = useRef<number>(0);
 
-  // 初回マウント時に sessionStorage から前回の作業状態を復元（タブ移動時のリセット防止）
+  const applySharedPatternToState = useCallback((shared: SharedPatternState) => {
+    setGeoPatternType(shared.patternType);
+    setStripeDir(shared.stripeDir);
+    setDotLayout(shared.dotLayout);
+    setGeoBgColor(shared.bgColor);
+    setGeoPatternColor(shared.patternColor);
+
+    if (shared.patternType === 'dot') {
+      const nextRadius = Math.max(1, Math.min(50, Math.round(shared.primaryMm / 2)));
+      setDotRadius(nextRadius);
+      setGapWidth(Math.max(0, Math.min(100, Math.round(shared.secondaryMm))));
+    } else if (
+      shared.patternType === 'checker' ||
+      shared.patternType === 'houndstooth'
+    ) {
+      setLineWidth(Math.max(1, Math.min(200, Math.round(shared.primaryMm))));
+    } else if (shared.patternType !== 'plain') {
+      setLineWidth(Math.max(1, Math.min(100, Math.round(shared.primaryMm))));
+      setGapWidth(Math.max(0, Math.min(200, Math.round(shared.secondaryMm))));
+    }
+
+    if (shared.updatedAt) {
+      lastAppliedSharedTsRef.current = shared.updatedAt;
+    }
+  }, []);
+
+  // 初回マウント時：ページ専用保存(localStorage)と共通柄(sharedPattern)を比較して復元
   useEffect(() => {
-    const saved = loadLabStateFromSession(stateStorageKey);
+    skipNextPersistRef.current = true;
+    const saved = loadLabStateFromLocal(stateStorageKey);
+    const syncOn = isPatternSyncEnabled();
+    const shared = syncOn ? loadSharedPattern() : null;
+
+    // 1. まずこのページ固有のUI設定・配色を復元
     if (saved) {
       if (
         saved.creationMode === 'geometric' ||
@@ -371,14 +418,54 @@ function KimonoObiLabContent({
       if (saved.kimonoObiColor) setKimonoObiColor(saved.kimonoObiColor);
       if (saved.patternTitle) setPatternTitle(saved.patternTitle);
     }
+
+    // 2. 連動ONで、他ページで新しく作られた柄がある（またはローカル保存が無い）場合は引き継ぐ
+    const localUpdatedAt =
+      typeof saved?.updatedAt === 'number' ? saved.updatedAt : 0;
+    const sharedUpdatedAt =
+      typeof shared?.updatedAt === 'number' ? shared.updatedAt : 0;
+
+    if (
+      shared &&
+      (!saved ||
+        (shared.sourceItem !== labSourceItem && sharedUpdatedAt > localUpdatedAt))
+    ) {
+      applySharedPatternToState(shared);
+    }
+
     setIsStateRestored(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateStorageKey]);
 
-  // 状態変更のたびに sessionStorage へ自動保存（復元完了後のみ）
+  // 別タブやヘッダーの連動切替で sharedPattern が更新された場合の購読
   useEffect(() => {
     if (!isStateRestored) return;
-    saveLabStateToSession(stateStorageKey, {
+    return subscribeSharedPattern(() => {
+      if (!isPatternSyncEnabled()) return;
+      const shared = loadSharedPattern();
+      if (!shared) return;
+      if (shared.sourceItem === labSourceItem) return;
+      if (
+        shared.updatedAt &&
+        shared.updatedAt <= lastAppliedSharedTsRef.current
+      ) {
+        return;
+      }
+      skipNextPersistRef.current = true;
+      applySharedPatternToState(shared);
+    });
+  }, [isStateRestored, labSourceItem, applySharedPatternToState]);
+
+  // ユーザーが変更した配色・柄・寸法を localStorage ＆ sharedPattern に保存
+  useEffect(() => {
+    if (!isStateRestored) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
+
+    const now = Date.now();
+    saveLabStateToLocal(stateStorageKey, {
       creationMode,
       itemType,
       kimonoStyle,
@@ -397,10 +484,35 @@ function KimonoObiLabContent({
       kimonoObiageColor,
       kimonoObiColor,
       patternTitle,
+      updatedAt: now,
     });
+
+    if (creationMode === 'geometric' && isPatternSyncEnabled()) {
+      const primaryMm =
+        geoPatternType === 'dot' ? dotRadius * 2 : lineWidth;
+      const secondaryMm =
+        geoPatternType === 'checker' || geoPatternType === 'houndstooth'
+          ? lineWidth
+          : gapWidth;
+
+      lastAppliedSharedTsRef.current = now;
+      saveSharedPattern(
+        {
+          patternType: geoPatternType,
+          stripeDir,
+          dotLayout,
+          bgColor: geoBgColor,
+          patternColor: geoPatternColor,
+          primaryMm,
+          secondaryMm,
+        },
+        labSourceItem
+      );
+    }
   }, [
     isStateRestored,
     stateStorageKey,
+    labSourceItem,
     creationMode,
     itemType,
     kimonoStyle,
