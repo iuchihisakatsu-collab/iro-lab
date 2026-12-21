@@ -15,6 +15,8 @@ export type GeoPatternType =
 
 export type StripeDirection = 'vertical' | 'horizontal' | 'diagonal';
 export type DotLayout = 'staggered' | 'grid';
+export type KimonoTailoringStyle = 'hitoe' | 'awase';
+export type GeoPaletteTarget = 'bg' | 'pattern' | 'lining' | 'hakkake' | null;
 
 export interface GeometricControlPanelProps {
   itemType: 'hanhaba' | 'kyobukuro' | 'kimono';
@@ -34,8 +36,14 @@ export interface GeometricControlPanelProps {
   setGeoBgColor: (val: string) => void;
   geoPatternColor: string;
   setGeoPatternColor: (val: string) => void;
-  showGeoPaletteFor: 'bg' | 'pattern' | null;
-  setShowGeoPaletteFor: (val: 'bg' | 'pattern' | null) => void;
+  obiLiningColor: string;
+  setObiLiningColor: (val: string) => void;
+  kimonoStyle: KimonoTailoringStyle;
+  setKimonoStyle: (val: KimonoTailoringStyle) => void;
+  kimonoHakkakeColor: string;
+  setKimonoHakkakeColor: (val: string) => void;
+  showGeoPaletteFor: GeoPaletteTarget;
+  setShowGeoPaletteFor: (val: GeoPaletteTarget) => void;
   patternTitle: string;
   setPatternTitle: (val: string) => void;
   serialNumber: string;
@@ -68,7 +76,7 @@ const PATTERN_LABELS: Record<GeoPatternType, string> = {
 };
 
 const ITEM_ORDER_LABELS: Record<'hanhaba' | 'kyobukuro' | 'kimono', string> = {
-  hanhaba: '半幅帯',
+  hanhaba: '半幅帯・角帯',
   kyobukuro: '京袋帯',
   kimono: '着物',
 };
@@ -169,7 +177,15 @@ function PatternGlyph({ type }: { type: GeoPatternType }) {
         fill="currentColor"
         aria-hidden="true"
       >
-        <rect x="2" y="2" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="0.8" />
+        <rect
+          x="2"
+          y="2"
+          width="12"
+          height="12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="0.8"
+        />
         <rect x="2" y="2" width="4" height="12" fillOpacity="0.35" />
         <rect x="10" y="2" width="4" height="12" fillOpacity="0.35" />
         <rect x="2" y="2" width="12" height="4" fillOpacity="0.35" />
@@ -212,6 +228,12 @@ export default function GeometricControlPanel({
   setGeoBgColor,
   geoPatternColor,
   setGeoPatternColor,
+  obiLiningColor,
+  setObiLiningColor,
+  kimonoStyle,
+  setKimonoStyle,
+  kimonoHakkakeColor,
+  setKimonoHakkakeColor,
   showGeoPaletteFor,
   setShowGeoPaletteFor,
   patternTitle,
@@ -254,6 +276,87 @@ export default function GeometricControlPanel({
     () => getColorReading(geoPatternColor),
     [geoPatternColor]
   );
+  const liningColorName = useMemo(
+    () => getColorDisplayName(obiLiningColor),
+    [obiLiningColor]
+  );
+  const liningColorReading = useMemo(
+    () => getColorReading(obiLiningColor),
+    [obiLiningColor]
+  );
+  const hakkakeColorName = useMemo(
+    () => getColorDisplayName(kimonoHakkakeColor),
+    [kimonoHakkakeColor]
+  );
+  const hakkakeColorReading = useMemo(
+    () => getColorReading(kimonoHakkakeColor),
+    [kimonoHakkakeColor]
+  );
+
+  const isObi = itemType === 'hanhaba' || itemType === 'kyobukuro';
+
+  const orderButtonCopy = useMemo(() => {
+    if (itemType === 'hanhaba') {
+      return {
+        cta: 'この柄で半幅帯・角帯にお仕立て →',
+        sub: '16,500円（税込・送料無料）／ 随時受注生産・納期約2ヶ月',
+      };
+    }
+    if (itemType === 'kyobukuro') {
+      return {
+        cta: 'この柄で京袋帯にお仕立て →',
+        sub: '28,600円（税込・送料無料）／ 随時受注生産・納期約2ヶ月',
+      };
+    }
+    if (kimonoStyle === 'awase') {
+      return {
+        cta: 'この柄で袷着物にお仕立て →',
+        sub: '66,000円（税込・送料無料）／ 随時受注生産・納期約3ヶ月',
+      };
+    }
+    return {
+      cta: 'この柄で単衣着物・浴衣にお仕立て →',
+      sub: '49,500円（税込・送料無料）／ 随時受注生産・納期約3ヶ月',
+    };
+  }, [itemType, kimonoStyle]);
+
+  const activePaletteHex = useMemo(() => {
+    if (showGeoPaletteFor === 'bg') return geoBgColor;
+    if (showGeoPaletteFor === 'pattern') return geoPatternColor;
+    if (showGeoPaletteFor === 'lining') return obiLiningColor;
+    if (showGeoPaletteFor === 'hakkake') return kimonoHakkakeColor;
+    return '';
+  }, [
+    showGeoPaletteFor,
+    geoBgColor,
+    geoPatternColor,
+    obiLiningColor,
+    kimonoHakkakeColor,
+  ]);
+
+  const activePaletteHeading = useMemo(() => {
+    if (showGeoPaletteFor === 'bg') {
+      return geoPatternType === 'plain' ? '無地の色を選択' : '地色を選択';
+    }
+    if (showGeoPaletteFor === 'pattern') return '柄色を選択';
+    if (showGeoPaletteFor === 'lining') return '帯の裏地色を選択（近似色対応）';
+    if (showGeoPaletteFor === 'hakkake') return '八掛（裏地）の色を選択（近似色対応）';
+    return '';
+  }, [showGeoPaletteFor, geoPatternType]);
+
+  const handleSelectPaletteColor = (hex: string) => {
+    if (showGeoPaletteFor === 'bg') {
+      setGeoBgColor(hex);
+    } else if (showGeoPaletteFor === 'pattern') {
+      setGeoPatternColor(hex);
+    } else if (showGeoPaletteFor === 'lining') {
+      setObiLiningColor(hex);
+    } else if (showGeoPaletteFor === 'hakkake') {
+      setKimonoHakkakeColor(hex);
+    }
+    setShowGeoPaletteFor(null);
+    setColorQuery('');
+  };
 
   const handleSwapColors = () => {
     const prevBg = geoBgColor;
@@ -682,16 +785,58 @@ export default function GeometricControlPanel({
           )}
         </div>
 
+        {/* 帯の裏地色カード（帯のみ） */}
+        {isObi && (
+          <div className="space-y-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setShowGeoPaletteFor(
+                  showGeoPaletteFor === 'lining' ? null : 'lining'
+                );
+                setColorQuery('');
+              }}
+              className={`w-full flex items-center justify-between gap-3 border px-3 py-2.5 text-left transition-colors ${
+                showGeoPaletteFor === 'lining'
+                  ? 'border-neutral-950 bg-neutral-50/50'
+                  : 'border-neutral-200 bg-white hover:border-neutral-400'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-6 h-6 border border-neutral-300 shrink-0"
+                  style={{ backgroundColor: obiLiningColor }}
+                />
+                <div className="min-w-0">
+                  <div className="font-mono text-[9px] tracking-[0.14em] text-neutral-400">
+                    LINING / 帯の裏地色（近似色）
+                  </div>
+                  <div className="text-[12px] font-medium text-neutral-950 truncate">
+                    {liningColorName}
+                    {liningColorReading && (
+                      <span className="ml-1 text-[10px] font-normal text-neutral-400">
+                        {liningColorReading}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <span className="font-mono text-[9.5px] text-neutral-400 shrink-0 tabular-nums">
+                {obiLiningColor.toUpperCase()}
+              </span>
+            </button>
+            <p className="text-[10px] text-neutral-500 leading-relaxed">
+              ※帯の裏地は、工房常備の20色以上のストック無地生地から最も近い近似色でお仕立てします。
+            </p>
+          </div>
+        )}
+
         {/* 114色標本トレイ */}
         {showGeoPaletteFor && (
           <div className="bg-neutral-50 border border-neutral-200 p-3 space-y-3 animate-fade-in">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10.5px] font-medium text-neutral-700">
-                {showGeoPaletteFor === 'bg'
-                  ? geoPatternType === 'plain'
-                    ? '無地の色を選択'
-                    : '地色を選択'
-                  : '柄色を選択'}
+                {activePaletteHeading}
               </span>
               <button
                 type="button"
@@ -729,24 +874,14 @@ export default function GeometricControlPanel({
               {filteredColors.length > 0 ? (
                 <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
                   {filteredColors.map((col) => {
-                    const activeHex =
-                      showGeoPaletteFor === 'bg' ? geoBgColor : geoPatternColor;
                     const isSelected =
-                      col.hex.toLowerCase() === activeHex.toLowerCase();
+                      col.hex.toLowerCase() === activePaletteHex.toLowerCase();
                     return (
                       <button
                         key={col.name}
                         type="button"
                         title={col.name + ' ' + col.hex.toUpperCase()}
-                        onClick={() => {
-                          if (showGeoPaletteFor === 'bg') {
-                            setGeoBgColor(col.hex);
-                          } else {
-                            setGeoPatternColor(col.hex);
-                          }
-                          setShowGeoPaletteFor(null);
-                          setColorQuery('');
-                        }}
+                        onClick={() => handleSelectPaletteColor(col.hex)}
                         className={`flex flex-col bg-white border text-left transition-colors overflow-hidden ${
                           isSelected
                             ? 'border-neutral-950 ring-1 ring-neutral-950'
@@ -797,6 +932,112 @@ export default function GeometricControlPanel({
           )}
         </div>
 
+        {/* 着物のみ：単衣・浴衣 / 袷 切替 ＋ 袷の八掛色選択 */}
+        {itemType === 'kimono' && (
+          <div className="space-y-3">
+            <div>
+              <span className="block font-mono text-[9.5px] tracking-[0.14em] text-neutral-400 mb-1.5">
+                TAILORING / お仕立てタイプ
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setKimonoStyle('hitoe');
+                    if (showGeoPaletteFor === 'hakkake') {
+                      setShowGeoPaletteFor(null);
+                    }
+                  }}
+                  className={`p-2.5 border text-left transition-colors ${
+                    kimonoStyle === 'hitoe'
+                      ? 'bg-neutral-950 text-white border-neutral-950'
+                      : 'bg-white text-neutral-800 border-neutral-200 hover:border-neutral-400'
+                  }`}
+                >
+                  <div className="text-[11.5px] font-medium">単衣着物・浴衣</div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${
+                      kimonoStyle === 'hitoe' ? 'text-neutral-300' : 'text-neutral-500'
+                    }`}
+                  >
+                    木綿 / 東レ セオα
+                  </div>
+                  <div className="font-mono text-[11px] font-medium mt-1">
+                    49,500円（税込）
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setKimonoStyle('awase')}
+                  className={`p-2.5 border text-left transition-colors ${
+                    kimonoStyle === 'awase'
+                      ? 'bg-neutral-950 text-white border-neutral-950'
+                      : 'bg-white text-neutral-800 border-neutral-200 hover:border-neutral-400'
+                  }`}
+                >
+                  <div className="text-[11.5px] font-medium">袷着物</div>
+                  <div
+                    className={`text-[10px] mt-0.5 ${
+                      kimonoStyle === 'awase' ? 'text-neutral-300' : 'text-neutral-500'
+                    }`}
+                  >
+                    東レ シルジェリー
+                  </div>
+                  <div className="font-mono text-[11px] font-medium mt-1">
+                    66,000円（税込）
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {kimonoStyle === 'awase' && (
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowGeoPaletteFor(
+                      showGeoPaletteFor === 'hakkake' ? null : 'hakkake'
+                    );
+                    setColorQuery('');
+                  }}
+                  className={`w-full flex items-center justify-between gap-3 border px-3 py-2.5 text-left transition-colors ${
+                    showGeoPaletteFor === 'hakkake'
+                      ? 'border-neutral-950 bg-white'
+                      : 'border-neutral-200 bg-white hover:border-neutral-400'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className="w-6 h-6 border border-neutral-300 shrink-0"
+                      style={{ backgroundColor: kimonoHakkakeColor }}
+                    />
+                    <div className="min-w-0">
+                      <div className="font-mono text-[9px] tracking-[0.14em] text-neutral-400">
+                        HAKKAKE / 八掛（裏地）の色（近似色）
+                      </div>
+                      <div className="text-[12px] font-medium text-neutral-950 truncate">
+                        {hakkakeColorName}
+                        {hakkakeColorReading && (
+                          <span className="ml-1 text-[10px] font-normal text-neutral-400">
+                            {hakkakeColorReading}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="font-mono text-[9.5px] text-neutral-400 shrink-0 tabular-nums">
+                    {kimonoHakkakeColor.toUpperCase()}
+                  </span>
+                </button>
+                <p className="text-[10px] text-neutral-500 leading-relaxed">
+                  ※八掛は、工房常備の20色以上のストック無地生地から最も近い近似色でお仕立てします。
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         <div>
           <label
             htmlFor="geo-pattern-title"
@@ -830,12 +1071,16 @@ export default function GeometricControlPanel({
             <span className="block text-[13px] font-medium tracking-[0.1em]">
               {isSubmittingOrder
                 ? 'デザインデータを送信中...'
-                : 'この柄で' + ITEM_ORDER_LABELS[itemType] + 'にお仕立て →'}
+                : orderButtonCopy.cta}
             </span>
-            <span className="block text-[10px] tracking-[0.06em] text-neutral-400 mt-0.5">
-              生地・サイズ・価格を確認して注文画面へ
+            <span className="block text-[10px] tracking-[0.04em] text-neutral-300 mt-0.5">
+              {orderButtonCopy.sub}
             </span>
           </button>
+
+          <p className="text-[10px] text-neutral-600 text-center bg-white border border-neutral-200 py-1.5 px-2.5">
+            イロラボ全品送料無料 ／ まとめ買い自動割引：2点で1,650円OFF・3点以上で3,650円OFF
+          </p>
 
           <button
             type="button"
