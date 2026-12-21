@@ -20,39 +20,39 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   {
-    href: '/',
-    label: '帯',
-    code: '01',
-    isActive: (pathname) =>
-      pathname === '/' || pathname === '/obi' || pathname.startsWith('/obi/'),
-  },
-  {
-    href: '/kimono',
-    label: '着物',
-    code: '02',
-    isActive: (pathname) =>
-      pathname === '/kimono' || pathname.startsWith('/kimono/'),
-  },
-  {
     href: '/zori',
     label: '草履',
-    code: '03',
+    code: '01',
     isActive: (pathname) =>
-      pathname === '/zori' || pathname.startsWith('/zori/'),
-  },
-  {
-    href: '/haneri',
-    label: '半襟',
-    code: '04',
-    isActive: (pathname) =>
-      pathname === '/haneri' || pathname.startsWith('/haneri/'),
+      pathname === '/' || pathname === '/zori' || pathname.startsWith('/zori/'),
   },
   {
     href: '/obiage',
     label: '帯揚げ',
-    code: '05',
+    code: '02',
     isActive: (pathname) =>
       pathname === '/obiage' || pathname.startsWith('/obiage/'),
+  },
+  {
+    href: '/haneri',
+    label: '半襟',
+    code: '03',
+    isActive: (pathname) =>
+      pathname === '/haneri' || pathname.startsWith('/haneri/'),
+  },
+  {
+    href: '/obi',
+    label: '帯',
+    code: '04',
+    isActive: (pathname) =>
+      pathname === '/obi' || pathname.startsWith('/obi/'),
+  },
+  {
+    href: '/kimono',
+    label: '着物',
+    code: '05',
+    isActive: (pathname) =>
+      pathname === '/kimono' || pathname.startsWith('/kimono/'),
   },
 ];
 
@@ -97,10 +97,10 @@ export default function LabHeader({ subtitle, rightSlot }: LabHeaderProps) {
   return (
     <header className="sticky top-0 z-50 w-full h-12 sm:h-14 bg-white/95 backdrop-blur-sm border-b border-neutral-200">
       <div className="mx-auto flex h-full w-full max-w-[1480px] items-center justify-between gap-2 sm:gap-4 px-2.5 sm:px-6 lg:px-10">
-        {/* 左：ブランド・ラボ識別 */}
+        {/* 左：ブランド・ラボ識別（カタカナ「イロラボ」常時表示） */}
         <div className="flex min-w-0 items-center gap-3 shrink-0">
           <Link
-            href="/"
+            href="/zori"
             className="flex items-center gap-1.5 sm:gap-2.5 whitespace-nowrap group"
           >
             <span
@@ -112,11 +112,13 @@ export default function LabHeader({ subtitle, rightSlot }: LabHeaderProps) {
               <span className="h-[4px] w-[4px] sm:h-[5px] sm:w-[5px] bg-neutral-200" />
               <span className="h-[4px] w-[4px] sm:h-[5px] sm:w-[5px] bg-neutral-700" />
             </span>
-            {/* 「色と柄の実験室」に変える場合は下の1行を差し替え */}
             <span className="text-[11px] sm:text-[13px] font-semibold tracking-[0.06em] sm:tracking-[0.14em] text-neutral-950">
+              イロラボ
+            </span>
+            <span className="hidden sm:inline text-[11px] tracking-[0.1em] text-neutral-600 border-l border-neutral-200 pl-2.5">
               色の実験室
             </span>
-            <span className="hidden sm:inline font-mono text-[9.5px] tracking-[0.2em] text-neutral-400 border-l border-neutral-200 pl-2.5">
+            <span className="hidden lg:inline font-mono text-[9.5px] tracking-[0.2em] text-neutral-400 border-l border-neutral-200 pl-2.5">
               IRO-LAB
             </span>
           </Link>
@@ -128,7 +130,7 @@ export default function LabHeader({ subtitle, rightSlot }: LabHeaderProps) {
           )}
         </div>
 
-        {/* 中央：フラット下線タブ */}
+        {/* 中央：フラット下線タブ（草履 → 帯揚げ → 半襟 → 帯 → 着物） */}
         <nav
           aria-label="シミュレーター切替"
           className="flex h-full min-w-0 items-stretch gap-0.5 sm:gap-5 overflow-x-auto scrollbar-thin"
