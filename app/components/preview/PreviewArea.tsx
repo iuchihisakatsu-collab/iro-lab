@@ -84,14 +84,14 @@ export default function PreviewArea(props: PreviewAreaProps) {
     { id: '06',   name: 'Layer06（手前垂れ・基準）',file: 'hanhaba_Layer06.png',   z: 60, rot: -93, scale: 107, x: 74, y: 43 },
   ]);
 
-  // ★ 2. 京袋帯パーツ定義（居内さんの最新確定数値を初期値に反映）
+  // ★ 2. 京袋帯パーツ定義（確定数値を初期値に反映）
   const [kyobukuroOffsets, setKyobukuroOffsets] = useState([
     { id: 'hara',  name: '前腹（胴回り / 幅16cm）', file: 'kyoubukurohara.png', z: 30, rot: 90, scale: 85,  x: 50,   y: 50 },
     { id: 'tare',  name: '垂れ先（幅31cm）',         file: 'kyoubukurotare.png', z: 40, rot: -1, scale: 100, x: 76.5, y: 47 },
     { id: 'taiko', name: 'お太鼓（幅31cm）',         file: 'kyoubukurotakio.png', z: 50, rot: 1,  scale: 100, x: 75.5, y: 47 },
   ]);
 
-  // ★ 3. 着物パーツ定義（初期倍率を半分の 50 に変更＋実寸目安を明記）
+  // ★ 3. 着物パーツ定義（初期倍率を半分の 50 に設定＋実寸目安を明記）
   const [kimonoOffsets, setKimonoOffsets] = useState([
     { id: 'usiromigoro', name: '後ろ身頃（反物幅 約38cm）',     file: 'usiromigoro_75.png',   z: 2,  rot: -15, scale: 50, x: 50,   y: 50 },
     { id: 'hidarisode2', name: '左袖・奥（袖幅 約34cm）',       file: 'hidarisode2_175.png',  z: 3,  rot: 85,  scale: 50, x: 49,   y: 50 },
@@ -157,7 +157,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
 
   const effectivePatternUrl = creationMode === 'geometric' ? imageUrl : (rotatedPatternUrl || blobUrl || imageUrl);
 
-  // ★ 全アイテム共通・実寸ロック黄金比率（マスター400mm角基準）
+  // ★ 全アイテム共通・実寸ロック黄金比率（マスター400mm角基準：20cm格子＝正方形4つ）
   const baseScale = creationMode === 'geometric'
     ? bgSizeMm * UNIVERSAL_SCALE_FACTOR
     : 400 * UNIVERSAL_SCALE_FACTOR;
@@ -462,7 +462,8 @@ export default function PreviewArea(props: PreviewAreaProps) {
       : kimonoOffsets;
 
   return (
-    <div ref={previewRef} className="w-full lg:w-1/2 shrink-0 sticky top-2 z-30 lg:top-8 flex flex-col gap-3">
+    /* ★ スマホでは画面を塞がないよう sticky を解除（PCのみ左固定） */
+    <div ref={previewRef} className="w-full lg:w-1/2 shrink-0 lg:sticky lg:top-8 z-30 flex flex-col gap-3">
       <div className="bg-white border border-zinc-300 shadow-xl overflow-hidden animate-fade-in">
         
         {/* アイテム切替 */}
@@ -500,11 +501,11 @@ export default function PreviewArea(props: PreviewAreaProps) {
         </div>
 
         {/* 表示タブ */}
-        <div className="px-3 py-2 border-b border-zinc-200 bg-zinc-100 flex gap-1.5 overflow-x-auto">
+        <div className="px-2 sm:px-3 py-2 border-b border-zinc-200 bg-zinc-100 flex gap-1.5 overflow-x-auto">
           <button
             type="button"
             onClick={() => setDisplayMode('mockup')}
-            className={`flex-1 px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider transition-all border rounded-sm ${
+            className={`flex-1 px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider transition-all border rounded-sm whitespace-nowrap ${
               displayMode === 'mockup' ? 'bg-zinc-900 text-white border-zinc-900 shadow' : 'bg-white text-zinc-600 border-zinc-300'
             }`}
           >
@@ -517,7 +518,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
             <button
               type="button"
               onClick={() => setDisplayMode('trim')}
-              className={`flex-1 px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider transition-all border rounded-sm ${
+              className={`flex-1 px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider transition-all border rounded-sm whitespace-nowrap ${
                 displayMode === 'trim' ? 'bg-zinc-900 text-white border-zinc-900 shadow' : 'bg-white text-zinc-600 border-zinc-300'
               }`}
             >
@@ -528,7 +529,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
           <button
             type="button"
             onClick={() => setDisplayMode('data')}
-            className={`flex-1 px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider transition-all border rounded-sm ${
+            className={`flex-1 px-2 sm:px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider transition-all border rounded-sm whitespace-nowrap ${
               displayMode === 'data' ? 'bg-zinc-900 text-white border-zinc-900 shadow' : 'bg-white text-zinc-600 border-zinc-300'
             }`}
           >
@@ -536,13 +537,13 @@ export default function PreviewArea(props: PreviewAreaProps) {
           </button>
         </div>
 
-        {/* 描画エリア */}
-        <div className="bg-[#e4e4e7] flex flex-col items-center justify-center p-3 sm:p-5 relative shadow-inner min-h-[320px]">
+        {/* 描画エリア（スマホ時は余白を詰めて画面幅いっぱいに表示） */}
+        <div className="bg-[#e4e4e7] flex flex-col items-center justify-center p-1.5 sm:p-5 relative shadow-inner min-h-[300px]">
           {displayMode === 'mockup' && (
             <div className="w-full flex flex-col items-center animate-fade-in relative">
               
-              {/* 全アイテム共通枠サイズ */}
-              <div className="relative mx-auto drop-shadow-xl w-[240px] sm:w-[360px] aspect-square">
+              {/* ★ スマホ画面幅いっぱいに表示（PCは最大460px） */}
+              <div className="relative mx-auto drop-shadow-xl w-full max-w-[460px] aspect-square">
                 
                 {/* 1. マッピング画像（背面に描画） */}
                 <div ref={previewContainerRef} className="w-full h-full relative overflow-hidden">
@@ -558,14 +559,14 @@ export default function PreviewArea(props: PreviewAreaProps) {
                   <button
                     type="button"
                     onClick={() => setIsZoomModalOpen(true)}
-                    className="pointer-events-auto absolute top-2 right-2 flex items-center gap-1 bg-zinc-950 text-white px-2.5 py-1 rounded-full text-[10px] font-black shadow-2xl transition-transform hover:scale-105 active:scale-95 border border-white/30"
+                    className="pointer-events-auto absolute top-2 right-2 flex items-center gap-1 bg-zinc-950/90 text-white px-2.5 py-1 rounded-full text-[10px] font-black shadow-2xl transition-transform hover:scale-105 active:scale-95 border border-white/30"
                   >
                     <span>🔍</span>
                     <span>拡大</span>
                   </button>
 
                   {/* コーディネート・裏地・パーツ個別指定ボタンバー（左上） */}
-                  <div className="pointer-events-auto absolute top-2 left-2 flex flex-wrap gap-1 bg-white/95 backdrop-blur-md p-1 rounded-sm border border-zinc-400 shadow-2xl">
+                  <div className="pointer-events-auto absolute top-2 left-2 flex flex-wrap gap-1 bg-white/95 backdrop-blur-md p-1 rounded-sm border border-zinc-400 shadow-2xl max-w-[calc(100%-84px)]">
                     {itemType === 'kimono' ? (
                       <>
                         <button
@@ -641,7 +642,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
 
                   {/* 展開パレット */}
                   {activeFloatPalette && (
-                    <div className="pointer-events-auto absolute top-10 left-2 right-2 bg-white border-2 border-zinc-900 p-2.5 rounded shadow-2xl animate-fade-in max-w-[340px]">
+                    <div className="pointer-events-auto absolute top-11 left-2 right-2 bg-white border-2 border-zinc-900 p-2.5 rounded shadow-2xl animate-fade-in max-w-[340px]">
                       <div className="flex justify-between items-center mb-1.5 pb-1 border-b border-zinc-200">
                         <span className="text-[10px] font-black text-zinc-900">
                           {activeFloatPalette === 'lining' && '帯の裏地色を選択'}
@@ -762,7 +763,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
               </div>
 
               {/* マッピング画像保存ボタン ＆ 着物仮調整ショートカット */}
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-2.5 mb-1 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
                   onClick={handleDownloadMapping}
@@ -794,8 +795,8 @@ export default function PreviewArea(props: PreviewAreaProps) {
 
           {/* トリム表示（京袋帯 34cm 裁断イメージ） */}
           {displayMode === 'trim' && itemType === 'kyobukuro' && (
-            <div className="w-full flex flex-col items-center animate-fade-in">
-              <div className="relative w-[272px] sm:w-[340px] mx-auto border border-zinc-300 bg-white shadow-md overflow-hidden" style={{ aspectRatio: '34 / 40' }}>
+            <div className="w-full flex flex-col items-center animate-fade-in py-1">
+              <div className="relative w-full max-w-[360px] mx-auto border border-zinc-300 bg-white shadow-md overflow-hidden" style={{ aspectRatio: '34 / 40' }}>
                 <div
                   className="absolute inset-0"
                   style={{
@@ -810,9 +811,9 @@ export default function PreviewArea(props: PreviewAreaProps) {
             </div>
           )}
 
-          {/* 反物・プリントデータ表示 */}
+          {/* 反物・プリントデータ表示（40cm角：20cm格子＝正方形4つ基準） */}
           {displayMode === 'data' && (
-            <div className="flex flex-col items-center w-full animate-fade-in">
+            <div className="flex flex-col items-center w-full animate-fade-in py-1">
               {itemType === 'hanhaba' ? (
                 <div className="relative mx-auto border border-zinc-300 bg-white shadow-md overflow-hidden" style={{ width: '216px', height: '480px' }}>
                   <div
@@ -827,7 +828,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                   />
                 </div>
               ) : (
-                <div className="relative w-[260px] sm:w-[400px] aspect-square mx-auto border border-zinc-300 bg-white shadow-md overflow-hidden">
+                <div className="relative w-full max-w-[420px] aspect-square mx-auto border border-zinc-300 bg-white shadow-md overflow-hidden">
                   <div
                     className="absolute inset-0"
                     style={{
@@ -846,7 +847,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
       </div>
 
       {/* ★★★ 【工房スタッフ専用】全アイテム連動 4軸調整ツール（最下部リンク） ★★★ */}
-      <div className="mt-2 text-right">
+      <div className="mt-1 text-right">
         <button
           type="button"
           onClick={() => setShowTuningPanel(!showTuningPanel)}
@@ -865,7 +866,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 </span>
               </h4>
               <p className="text-[9px] text-zinc-500 leading-normal">
-                生地を裁断する前に、帯や着物の柄（送り）が美しく繋がるかを確認・微調整するためのシミュレーターです。お客様が操作されても注文データには影響しません。
+                40cm角反物データ（20cm格子＝正方形4つ）を基準に、生地を裁断する前の柄の出方を確認・微調整するためのシミュレーターです。お客様が操作されても注文データには影響しません。
               </p>
             </div>
 
@@ -1035,11 +1036,11 @@ export default function PreviewArea(props: PreviewAreaProps) {
       {isZoomModalOpen && (
         <div 
           style={{ zIndex: 99999 }}
-          className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 animate-fade-in"
           onClick={() => setIsZoomModalOpen(false)}
         >
           <div 
-            className="relative bg-white p-4 sm:p-6 rounded-lg max-w-[95vw] max-h-[95vh] overflow-auto shadow-2xl flex flex-col items-center border border-zinc-300"
+            className="relative bg-white p-3 sm:p-6 rounded-lg w-full max-w-[95vw] sm:max-w-[660px] max-h-[95vh] overflow-auto shadow-2xl flex flex-col items-center border border-zinc-300"
             onClick={(e) => e.stopPropagation()}
           >
             <button
@@ -1049,10 +1050,10 @@ export default function PreviewArea(props: PreviewAreaProps) {
             >
               ✕
             </button>
-            <h3 className="text-xs sm:text-sm font-black text-zinc-900 mb-4 tracking-widest">
+            <h3 className="text-xs sm:text-sm font-black text-zinc-900 mb-3 tracking-widest">
               【原寸拡大プレビュー】{itemType === 'hanhaba' ? '半幅帯' : itemType === 'kyobukuro' ? '京袋帯' : '着物'}
             </h3>
-            <div className="w-[300px] sm:w-[500px] lg:w-[600px] aspect-square bg-[#e4e4e7] relative overflow-hidden shadow-inner border border-zinc-300">
+            <div className="w-full aspect-square bg-[#e4e4e7] relative overflow-hidden shadow-inner border border-zinc-300">
               {itemType === 'hanhaba' && renderHanhabaLayers()}
               {itemType === 'kyobukuro' && renderKyobukuroLayers()}
               {itemType === 'kimono' && renderKimonoLayers()}
