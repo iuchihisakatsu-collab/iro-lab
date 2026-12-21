@@ -54,6 +54,27 @@ interface WindowWithHtmlToImage {
   htmlToImage?: HtmlToImageApi;
 }
 
+interface PersistedLabState {
+  creationMode: 'geometric' | 'upload';
+  itemType: KimonoObiItemType;
+  kimonoStyle: KimonoTailoringStyle;
+  displayMode: 'mockup' | 'trim' | 'data';
+  geoPatternType: GeoPatternType;
+  stripeDir: StripeDirection;
+  dotLayout: DotLayout;
+  dotRadius: number;
+  gapWidth: number;
+  lineWidth: number;
+  geoBgColor: string;
+  geoPatternColor: string;
+  obiLiningColor: string;
+  kimonoHakkakeColor: string;
+  kimonoHaneriColor: string;
+  kimonoObiageColor: string;
+  kimonoObiColor: string;
+  patternTitle: string;
+}
+
 const ITEM_LABELS: Record<KimonoObiItemType, string> = {
   hanhaba: '半幅帯・角帯（プリント基準幅18cm）',
   kyobukuro: '京袋帯（プリント基準幅34cm）',
@@ -63,7 +84,8 @@ const ITEM_LABELS: Record<KimonoObiItemType, string> = {
 const INITIAL_BG_COLOR = '#f6f5ec'; // 生成
 const INITIAL_PATTERN_COLOR = '#163b5c'; // 藍色
 const INITIAL_LINE_WIDTH = 20;
-const INITIAL_GINNEZU_COLOR = '#afafb0'; // 銀鼠（帯・半衿デフォルト）
+const INITIAL_HANERI_COLOR = '#ffffff'; // 白（半衿デフォルト）
+const INITIAL_GRAY_COLOR = '#afafb0'; // 銀鼠（帯揚げ・帯デフォルト）
 const SYNCED_OBI_STORAGE_KEY = 'iro_lab_synced_obi_v1';
 
 const INITIAL_CHECKER_SVG =
@@ -149,7 +171,6 @@ function saveSyncedObiToStorage(dataOrUrl: string): void {
   try {
     if (typeof window === 'undefined') return;
     if (!dataOrUrl) return;
-    // localStorage容量圧迫を防ぐため、極端に大きいDataURLは避ける
     if (dataOrUrl.startsWith('data:') && dataOrUrl.length > 1800000) return;
     window.localStorage.setItem(SYNCED_OBI_STORAGE_KEY, dataOrUrl);
   } catch {
@@ -161,6 +182,28 @@ function loadSyncedObiFromStorage(): string | null {
   try {
     if (typeof window === 'undefined') return null;
     return window.localStorage.getItem(SYNCED_OBI_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveLabStateToSession(key: string, state: PersistedLabState): void {
+  try {
+    if (typeof window === 'undefined') return;
+    window.sessionStorage.setItem(key, JSON.stringify(state));
+  } catch {
+    // ストレージ制限時も本体動作は継続
+  }
+}
+
+function loadLabStateFromSession(
+  key: string
+): Partial<PersistedLabState> | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as Partial<PersistedLabState>;
   } catch {
     return null;
   }
@@ -203,12 +246,17 @@ function KimonoObiLabContent({
     [allowedKey]
   );
 
+  const stateStorageKey = 'iro_lab_ui_state_v1_' + allowedKey;
+
   const searchParams = useSearchParams();
+  const urlItemParam = searchParams.get('item');
   const initialItem = parseItemTypeParam(
-    searchParams.get('item'),
+    urlItemParam,
     defaultItemType,
     resolvedAllowedItems
   );
+
+  const [isStateRestored, setIsStateRestored] = useState<boolean>(false);
 
   const [creationMode, setCreationMode] = useState<'geometric' | 'upload'>(
     'geometric'
@@ -235,16 +283,18 @@ function KimonoObiLabContent({
     useState<GeoPaletteTarget>(null);
   const [bgSizeMm, setBgSizeMm] = useState<number>(INITIAL_LINE_WIDTH * 2);
 
-  // プレビュー・裏地・八掛・コーディネート色（半衿・帯のデフォルトは銀鼠）
+  // プレビュー・裏地・八掛・コーディネート色（半衿＝白、帯揚げ・帯＝グレー／銀鼠）
   const [obiLiningColor, setObiLiningColor] = useState<string>('#dcdddd');
   const [kimonoHakkakeColor, setKimonoHakkakeColor] =
     useState<string>('#dcdddd');
   const [kimonoHaneriColor, setKimonoHaneriColor] = useState<string>(
-    INITIAL_GINNEZU_COLOR
+    INITIAL_HANERI_COLOR
   );
-  const [kimonoObiageColor, setKimonoObiageColor] = useState<string>('#c82a36');
+  const [kimonoObiageColor, setKimonoObiageColor] = useState<string>(
+    INITIAL_GRAY_COLOR
+  );
   const [kimonoObiColor, setKimonoObiColor] = useState<string>(
-    INITIAL_GINNEZU_COLOR
+    INITIAL_GRAY_COLOR
   );
   const [customObiUrl, setCustomObiUrl] = useState<string | null>(null);
   const [customHaraUrl, setCustomHaraUrl] = useState<string | null>(null);
@@ -271,6 +321,105 @@ function KimonoObiLabContent({
   const prevUrlItemRef = useRef<KimonoObiItemType>(initialItem);
   const hasInitializedObiSyncRef = useRef<boolean>(false);
 
+  // 初回マウント時に sessionStorage から前回の作業状態を復元（タブ移動時のリセット防止）
+  useEffect(() => {
+    const saved = loadLabStateFromSession(stateStorageKey);
+    if (saved) {
+      if (
+        saved.creationMode === 'geometric' ||
+        saved.creationMode === 'upload'
+      ) {
+        setCreationMode(saved.creationMode);
+      }
+      if (
+        !urlItemParam &&
+        saved.itemType &&
+        resolvedAllowedItems.includes(saved.itemType)
+      ) {
+        prevUrlItemRef.current = saved.itemType;
+        setItemType(saved.itemType);
+      }
+      if (saved.kimonoStyle === 'hitoe' || saved.kimonoStyle === 'awase') {
+        setKimonoStyle(saved.kimonoStyle);
+      }
+      if (
+        saved.displayMode === 'mockup' ||
+        saved.displayMode === 'trim' ||
+        saved.displayMode === 'data'
+      ) {
+        setDisplayMode(saved.displayMode);
+      }
+      if (saved.geoPatternType) setGeoPatternType(saved.geoPatternType);
+      if (saved.stripeDir) setStripeDir(saved.stripeDir);
+      if (saved.dotLayout) setDotLayout(saved.dotLayout);
+      if (typeof saved.dotRadius === 'number') setDotRadius(saved.dotRadius);
+      if (typeof saved.gapWidth === 'number') setGapWidth(saved.gapWidth);
+      if (typeof saved.lineWidth === 'number') setLineWidth(saved.lineWidth);
+      if (saved.geoBgColor) setGeoBgColor(saved.geoBgColor);
+      if (saved.geoPatternColor) setGeoPatternColor(saved.geoPatternColor);
+      if (saved.obiLiningColor) setObiLiningColor(saved.obiLiningColor);
+      if (saved.kimonoHakkakeColor) {
+        setKimonoHakkakeColor(saved.kimonoHakkakeColor);
+      }
+      if (saved.kimonoHaneriColor) {
+        setKimonoHaneriColor(saved.kimonoHaneriColor);
+      }
+      if (saved.kimonoObiageColor) {
+        setKimonoObiageColor(saved.kimonoObiageColor);
+      }
+      if (saved.kimonoObiColor) setKimonoObiColor(saved.kimonoObiColor);
+      if (saved.patternTitle) setPatternTitle(saved.patternTitle);
+    }
+    setIsStateRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stateStorageKey]);
+
+  // 状態変更のたびに sessionStorage へ自動保存（復元完了後のみ）
+  useEffect(() => {
+    if (!isStateRestored) return;
+    saveLabStateToSession(stateStorageKey, {
+      creationMode,
+      itemType,
+      kimonoStyle,
+      displayMode,
+      geoPatternType,
+      stripeDir,
+      dotLayout,
+      dotRadius,
+      gapWidth,
+      lineWidth,
+      geoBgColor,
+      geoPatternColor,
+      obiLiningColor,
+      kimonoHakkakeColor,
+      kimonoHaneriColor,
+      kimonoObiageColor,
+      kimonoObiColor,
+      patternTitle,
+    });
+  }, [
+    isStateRestored,
+    stateStorageKey,
+    creationMode,
+    itemType,
+    kimonoStyle,
+    displayMode,
+    geoPatternType,
+    stripeDir,
+    dotLayout,
+    dotRadius,
+    gapWidth,
+    lineWidth,
+    geoBgColor,
+    geoPatternColor,
+    obiLiningColor,
+    kimonoHakkakeColor,
+    kimonoHaneriColor,
+    kimonoObiageColor,
+    kimonoObiColor,
+    patternTitle,
+  ]);
+
   useEffect(() => {
     setSerialNumber(
       generateDesignId(resolveOrderItemType(initialItem, 'hitoe'))
@@ -279,7 +428,7 @@ function KimonoObiLabContent({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 着物ページ表示時に「01 帯」の最新シミュレート結果を自動連携
+  // 着物ページ表示時に帯ページの最新シミュレート結果を自動連携
   useEffect(() => {
     if (itemType !== 'kimono') return;
     if (hasInitializedObiSyncRef.current) return;
@@ -292,8 +441,9 @@ function KimonoObiLabContent({
   }, [itemType]);
 
   useEffect(() => {
+    if (!urlItemParam) return;
     const nextItem = parseItemTypeParam(
-      searchParams.get('item'),
+      urlItemParam,
       defaultItemType,
       resolvedAllowedItems
     );
@@ -304,7 +454,7 @@ function KimonoObiLabContent({
         setDisplayMode('mockup');
       }
     }
-  }, [searchParams, defaultItemType, resolvedAllowedItems, displayMode]);
+  }, [urlItemParam, defaultItemType, resolvedAllowedItems, displayMode]);
 
   const handleItemTypeChange = (nextType: KimonoObiItemType) => {
     if (!resolvedAllowedItems.includes(nextType)) return;
@@ -488,10 +638,11 @@ function KimonoObiLabContent({
   ]);
 
   useEffect(() => {
+    if (!isStateRestored) return;
     if (creationMode === 'geometric') {
       updateGeometricPattern();
     }
-  }, [creationMode, updateGeometricPattern]);
+  }, [isStateRestored, creationMode, updateGeometricPattern]);
 
   const uploadBase64ToBlob = async (
     base64Data: string,
