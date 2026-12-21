@@ -22,11 +22,19 @@ import {
 import type { DotLayout, StripeDirection } from '../utils/geometricPatterns';
 import { TRADITIONAL_COLORS, UNIVERSAL_SCALE_FACTOR } from '../lib/constants';
 import { renderTiledGeometricPng } from '../lib/production/canvasRenderer';
-import { processMakeshopOrder } from '../lib/orders/makeshop';
+import {
+  generateDesignId,
+  submitIroLabOrder,
+  type IroLabItemType,
+} from '../lib/orders/makeshop';
 import LabHeader from './LabHeader';
 import PreviewArea from './preview/PreviewArea';
 import GeometricControlPanel from './controls/GeometricControlPanel';
-import type { GeoPatternType } from './controls/GeometricControlPanel';
+import type {
+  GeoPaletteTarget,
+  GeoPatternType,
+  KimonoTailoringStyle,
+} from './controls/GeometricControlPanel';
 
 export type KimonoObiItemType = 'hanhaba' | 'kyobukuro' | 'kimono';
 
@@ -46,15 +54,9 @@ interface WindowWithHtmlToImage {
   htmlToImage?: HtmlToImageApi;
 }
 
-const ITEM_PREFIX: Record<KimonoObiItemType, string> = {
-  hanhaba: 'HHB',
-  kyobukuro: 'KBK',
-  kimono: 'KMN',
-};
-
 const ITEM_LABELS: Record<KimonoObiItemType, string> = {
-  hanhaba: '半幅帯（幅18cm）',
-  kyobukuro: '京袋帯（幅34cm）',
+  hanhaba: '半幅帯・角帯（プリント基準幅18cm）',
+  kyobukuro: '京袋帯（プリント基準幅34cm）',
   kimono: '着物（反物幅38cm）',
 };
 
@@ -109,7 +111,7 @@ function getHeaderSubtitle(allowed: KimonoObiItemType[]): string {
     return '着物（反物幅38cm）× 日本の伝統色114色 × 幾何学6柄';
   }
   if (!allowed.includes('kimono')) {
-    return '半幅帯・京袋帯 × 日本の伝統色114色 × 幾何学6柄';
+    return '半幅帯・角帯・京袋帯 × 日本の伝統色114色 × 幾何学6柄';
   }
   return '日本の伝統色114色 × 幾何学6柄';
 }
@@ -121,8 +123,19 @@ function getColorNameFromHex(hex: string): string {
   return found ? found.name.split(' ')[0] : '';
 }
 
-function createSerialId(prefix: string): string {
-  return 'IRO-' + prefix + '-' + String(Math.floor(1000 + Math.random() * 9000));
+function formatColorSpec(hex: string): string {
+  const name = getColorNameFromHex(hex);
+  const upper = hex.toUpperCase();
+  return name ? `${name} (${upper})` : upper;
+}
+
+function resolveOrderItemType(
+  itemType: KimonoObiItemType,
+  kimonoStyle: KimonoTailoringStyle
+): IroLabItemType {
+  if (itemType === 'hanhaba') return 'hanhaba';
+  if (itemType === 'kyobukuro') return 'kyobukuro';
+  return kimonoStyle === 'awase' ? 'kimono_awase' : 'kimono_hitoe';
 }
 
 function stripFileExtension(fileName: string): string {
@@ -178,6 +191,7 @@ function KimonoObiLabContent({
     'geometric'
   );
   const [itemType, setItemType] = useState<KimonoObiItemType>(initialItem);
+  const [kimonoStyle, setKimonoStyle] = useState<KimonoTailoringStyle>('hitoe');
   const [displayMode, setDisplayMode] = useState<'mockup' | 'trim' | 'data'>(
     'mockup'
   );
@@ -194,13 +208,14 @@ function KimonoObiLabContent({
   const [geoPatternColor, setGeoPatternColor] = useState<string>(
     INITIAL_PATTERN_COLOR
   );
-  const [showGeoPaletteFor, setShowGeoPaletteFor] = useState<
-    'bg' | 'pattern' | null
-  >(null);
+  const [showGeoPaletteFor, setShowGeoPaletteFor] =
+    useState<GeoPaletteTarget>(null);
   const [bgSizeMm, setBgSizeMm] = useState<number>(INITIAL_LINE_WIDTH * 2);
 
-  // プレビュー・コーディネート色
+  // プレビュー・裏地・八掛・コーディネート色
   const [obiLiningColor, setObiLiningColor] = useState<string>('#dcdddd');
+  const [kimonoHakkakeColor, setKimonoHakkakeColor] =
+    useState<string>('#dcdddd');
   const [kimonoHaneriColor, setKimonoHaneriColor] = useState<string>('#ffffff');
   const [kimonoObiageColor, setKimonoObiageColor] = useState<string>('#c82a36');
   const [kimonoObiColor, setKimonoObiColor] = useState<string>('#1a1a1a');
@@ -229,7 +244,9 @@ function KimonoObiLabContent({
   const prevUrlItemRef = useRef<KimonoObiItemType>(initialItem);
 
   useEffect(() => {
-    setSerialNumber(createSerialId(ITEM_PREFIX[initialItem]));
+    setSerialNumber(
+      generateDesignId(resolveOrderItemType(initialItem, 'hitoe'))
+    );
     // 初回マウント時のみ採番
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -253,11 +270,23 @@ function KimonoObiLabContent({
     if (!resolvedAllowedItems.includes(nextType)) return;
     prevUrlItemRef.current = nextType;
     setItemType(nextType);
+    setShowGeoPaletteFor(null);
     if (nextType !== 'kyobukuro' && displayMode === 'trim') {
       setDisplayMode('mockup');
     }
     if (creationMode === 'geometric') {
-      setSerialNumber(createSerialId(ITEM_PREFIX[nextType]));
+      setSerialNumber(
+        generateDesignId(resolveOrderItemType(nextType, kimonoStyle))
+      );
+    }
+  };
+
+  const handleKimonoStyleChange = (nextStyle: KimonoTailoringStyle) => {
+    setKimonoStyle(nextStyle);
+    if (itemType === 'kimono' && creationMode === 'geometric') {
+      setSerialNumber(
+        generateDesignId(resolveOrderItemType('kimono', nextStyle))
+      );
     }
   };
 
@@ -461,7 +490,9 @@ function KimonoObiLabContent({
     setUploadingImage(true);
 
     const cleanFileName = stripFileExtension(file.name);
-    const newSerial = 'USER-' + String(Math.floor(1000 + Math.random() * 9000));
+    const newSerial = generateDesignId(
+      resolveOrderItemType(itemType, kimonoStyle)
+    );
     const nextTitle = cleanFileName
       ? cleanFileName + '（持ち込み）'
       : '持ち込み図案';
@@ -511,110 +542,97 @@ function KimonoObiLabContent({
     processUploadedFile(file);
   };
 
+  const patternTypeLabel = useMemo(() => {
+    if (creationMode !== 'geometric') return '手持ち画像の持ち込み';
+    let stripeDirLabel = '斜め';
+    if (stripeDir === 'vertical') stripeDirLabel = '縦縞';
+    if (stripeDir === 'horizontal') stripeDirLabel = '横縞';
+    const dotLayoutLabel = dotLayout === 'staggered' ? '千鳥' : '正方格子';
+    const typeLabels: Record<GeoPatternType, string> = {
+      plain: '無地',
+      stripe: '縞（' + stripeDirLabel + '）',
+      dot: '水玉（' + dotLayoutLabel + '）',
+      grid: '格子',
+      gingham: 'ギンガムチェック',
+      checker: '市松',
+    };
+    return typeLabels[geoPatternType];
+  }, [creationMode, geoPatternType, stripeDir, dotLayout]);
+
+  const dimensionSpecLabel = useMemo(() => {
+    if (creationMode !== 'geometric') return '40cm角（持ち込み画像）';
+    if (geoPatternType === 'plain') return '無地（リピート指定なし）';
+    if (geoPatternType === 'dot') {
+      return `水玉の直径 ${dotRadius * 2}mm ／ 間隔 ${gapWidth}mm（1リピート ${bgSizeMm}mm角）`;
+    }
+    if (geoPatternType === 'checker') {
+      return `1マス ${lineWidth}mm（1リピート ${bgSizeMm}mm角）`;
+    }
+    return `線の太さ ${lineWidth}mm ／ 間隔 ${gapWidth}mm（1リピート ${bgSizeMm}mm角）`;
+  }, [
+    creationMode,
+    geoPatternType,
+    dotRadius,
+    gapWidth,
+    lineWidth,
+    bgSizeMm,
+  ]);
+
   const specSummary = useMemo(() => {
-    const lines = ['アイテム: ' + ITEM_LABELS[itemType]];
-    if (creationMode === 'geometric') {
-      const bgName = getColorNameFromHex(geoBgColor) || geoBgColor.toUpperCase();
-      const patName =
-        getColorNameFromHex(geoPatternColor) || geoPatternColor.toUpperCase();
-      let stripeDirLabel = '斜め';
-      if (stripeDir === 'vertical') stripeDirLabel = '縦縞';
-      if (stripeDir === 'horizontal') stripeDirLabel = '横縞';
-      const dotLayoutLabel = dotLayout === 'staggered' ? '千鳥' : '正方格子';
-      const typeLabels: Record<GeoPatternType, string> = {
-        plain: '無地',
-        stripe: '縞（' + stripeDirLabel + '）',
-        dot: '水玉（' + dotLayoutLabel + '）',
-        grid: '格子',
-        gingham: 'ギンガムチェック',
-        checker: '市松',
-      };
+    const lines: string[] = [];
+    if (itemType === 'kimono') {
       lines.push(
-        '柄: ' +
-          typeLabels[geoPatternType] +
-          ' / 1リピート ' +
-          String(bgSizeMm) +
-          'mm角'
+        kimonoStyle === 'awase'
+          ? 'アイテム: 袷着物（東レ シルジェリー／反物幅38cm）'
+          : 'アイテム: 単衣着物・浴衣（木綿／東レ セオα・反物幅38cm）'
       );
+    } else {
+      lines.push('アイテム: ' + ITEM_LABELS[itemType]);
+    }
+
+    if (creationMode === 'geometric') {
+      lines.push('柄種: ' + patternTypeLabel);
       if (geoPatternType === 'plain') {
-        lines.push('無地の色: ' + bgName + ' (' + geoBgColor.toUpperCase() + ')');
+        lines.push('無地の色: ' + formatColorSpec(geoBgColor));
       } else {
-        lines.push('地色: ' + bgName + ' (' + geoBgColor.toUpperCase() + ')');
-        lines.push(
-          '柄色: ' + patName + ' (' + geoPatternColor.toUpperCase() + ')'
-        );
-        if (geoPatternType === 'dot') {
-          lines.push(
-            '玉の直径: ' +
-              String(dotRadius * 2) +
-              'mm / 間隔: ' +
-              String(gapWidth) +
-              'mm'
-          );
-        } else if (geoPatternType === 'checker') {
-          lines.push('マス幅: ' + String(lineWidth) + 'mm');
-        } else {
-          lines.push(
-            '線の太さ: ' +
-              String(lineWidth) +
-              'mm / 間隔: ' +
-              String(gapWidth) +
-              'mm'
-          );
-        }
+        lines.push('地色: ' + formatColorSpec(geoBgColor));
+        lines.push('柄色: ' + formatColorSpec(geoPatternColor));
+        lines.push('線幅・ピッチ: ' + dimensionSpecLabel);
       }
     } else {
       lines.push('モード: 手持ち画像の持ち込み');
     }
 
     if (itemType === 'hanhaba' || itemType === 'kyobukuro') {
-      const liningName =
-        getColorNameFromHex(obiLiningColor) || obiLiningColor.toUpperCase();
       lines.push(
-        '裏地色（参考）: ' +
-          liningName +
-          ' (' +
-          obiLiningColor.toUpperCase() +
-          ')'
+        '帯の裏地色（近似色）: ' +
+          formatColorSpec(obiLiningColor) +
+          ' ※工房ストック20色以上から近似色'
       );
       if (itemType === 'kyobukuro' && customHaraUrl) {
         lines.push('前腹（胴回り）: 個別画像指定あり');
       }
-    } else {
-      const haneriName =
-        getColorNameFromHex(kimonoHaneriColor) ||
-        kimonoHaneriColor.toUpperCase();
-      const obiageName =
-        getColorNameFromHex(kimonoObiageColor) ||
-        kimonoObiageColor.toUpperCase();
-      const obiCoordSuffix = customObiUrl ? ' / 帯（個別画像）' : '';
+    } else if (kimonoStyle === 'awase') {
       lines.push(
-        '参考コーデ: 半衿 ' +
-          haneriName +
-          ' / 帯揚 ' +
-          obiageName +
-          obiCoordSuffix
+        '八掛（裏地）色（近似色）: ' +
+          formatColorSpec(kimonoHakkakeColor) +
+          ' ※工房ストック20色以上から近似色'
       );
     }
 
     return lines.join('\n');
   }, [
     itemType,
+    kimonoStyle,
     creationMode,
+    patternTypeLabel,
     geoPatternType,
-    stripeDir,
-    dotLayout,
-    bgSizeMm,
     geoBgColor,
     geoPatternColor,
-    dotRadius,
-    gapWidth,
-    lineWidth,
+    dimensionSpecLabel,
     obiLiningColor,
     customHaraUrl,
-    kimonoHaneriColor,
-    kimonoObiageColor,
-    customObiUrl,
+    kimonoHakkakeColor,
   ]);
 
   const handleDownloadOriginal = async () => {
@@ -700,15 +718,16 @@ function KimonoObiLabContent({
     setIsSubmittingOrder(true);
 
     try {
-      let finalImg = activeBlobUrl || activeImageUrl;
-      const validSerial = serialNumber || createSerialId(ITEM_PREFIX[itemType]);
-      if (!serialNumber) {
-        setSerialNumber(validSerial);
-      }
+      const orderItemType = resolveOrderItemType(itemType, kimonoStyle);
+      const freshDesignId = generateDesignId(orderItemType);
+      setSerialNumber(freshDesignId);
+
+      let masterDataUrl = '';
+      let existingHttpUrl = '';
 
       if (creationMode === 'geometric' && imageUrl) {
         try {
-          finalImg = await renderTiledGeometricPng(
+          masterDataUrl = await renderTiledGeometricPng(
             imageUrl,
             bgSizeMm,
             geoBgColor,
@@ -716,49 +735,85 @@ function KimonoObiLabContent({
             2400
           );
         } catch {
-          // 既に生成済みの blobUrl をフォールバック使用
+          if (activeBlobUrl.startsWith('data:')) {
+            masterDataUrl = activeBlobUrl;
+          } else if (activeBlobUrl.startsWith('http')) {
+            existingHttpUrl = activeBlobUrl;
+          }
+        }
+      } else {
+        const currentSrc = activeBlobUrl || activeImageUrl;
+        if (currentSrc.startsWith('http')) {
+          existingHttpUrl = currentSrc;
+        } else if (currentSrc.startsWith('data:')) {
+          masterDataUrl = currentSrc;
         }
       }
 
-      if (finalImg && finalImg.startsWith('data:')) {
-        const uploadedUrl = await uploadBase64ToBlob(
-          finalImg,
-          validSerial + '_' + itemType + '.png'
-        );
-        if (!uploadedUrl) {
-          throw new Error('画像データのアップロードに失敗しました。');
-        }
-        finalImg = uploadedUrl;
+      if (!masterDataUrl && !existingHttpUrl) {
+        throw new Error('送信するデザイン画像の生成に失敗しました。');
       }
 
-      if (itemType === 'kyobukuro' && customHaraUrl) {
-        finalImg = finalImg + ', ' + customHaraUrl;
+      const details: Record<string, string> = {
+        製作モード:
+          creationMode === 'geometric' ? '幾何学・色無地（イロラボ）' : '持ち込み画像',
+        柄種: patternTypeLabel,
+        プリント基準: '400mm×400mm マスター原画（中央基準トリミング）',
+      };
+
+      if (creationMode === 'geometric') {
+        if (geoPatternType === 'plain') {
+          details['無地の色'] = formatColorSpec(geoBgColor);
+        } else {
+          details['地色'] = formatColorSpec(geoBgColor);
+          details['柄色'] = formatColorSpec(geoPatternColor);
+          details['線幅・ピッチ（mm）'] = dimensionSpecLabel;
+        }
+      }
+
+      if (itemType === 'hanhaba') {
+        details['仕立て種別'] = '半幅帯・角帯（MakeShopオプションで選択）';
+        details['裏地色（近似色）'] =
+          formatColorSpec(obiLiningColor) +
+          ' ※工房ストック20色以上から近似色';
+      } else if (itemType === 'kyobukuro') {
+        details['仕立て種別'] = '京袋帯';
+        details['裏地色（近似色）'] =
+          formatColorSpec(obiLiningColor) +
+          ' ※工房ストック20色以上から近似色';
+        if (customHaraUrl) {
+          details['前腹（胴回り）個別画像URL'] = customHaraUrl;
+        }
+      } else if (kimonoStyle === 'awase') {
+        details['仕立て種別'] = '袷着物（東レ シルジェリー）';
+        details['八掛（裏地）色（近似色）'] =
+          formatColorSpec(kimonoHakkakeColor) +
+          ' ※工房ストック20色以上から近似色';
+      } else {
+        details['仕立て種別'] =
+          '単衣着物・浴衣（MakeShopオプションで木綿／東レ セオα選択）';
       }
 
       const finalTitle = patternTitle.trim() || '（無題）';
 
-      const result = await processMakeshopOrder({
+      const result = await submitIroLabOrder({
+        itemType: orderItemType,
+        designId: freshDesignId,
         title: finalTitle,
-        serialNumber: validSerial,
-        imageUrl: finalImg,
-        itemType,
-        creationMode: creationMode === 'geometric' ? 'geometric' : 'ai',
+        sheetDataUrl: masterDataUrl || undefined,
+        existingImageUrl: existingHttpUrl || undefined,
         specSummary,
+        details,
+        requireEmailSuccess: true,
       });
 
-      if (!result.success) {
+      if (!result.makeshopConfigured || !result.makeshopUrl) {
         throw new Error(
-          result.message || 'デザインデータの送信に失敗しました。'
+          'MakeShop商品ページのURL取得に失敗しました。設定をご確認ください。'
         );
       }
 
-      if (result.message) {
-        alert(result.message);
-      }
-
-      if (result.redirectUrl) {
-        window.location.href = result.redirectUrl;
-      }
+      window.location.href = result.makeshopUrl;
     } catch (err: unknown) {
       const message =
         err instanceof Error
@@ -780,6 +835,15 @@ function KimonoObiLabContent({
   };
 
   const headerSubtitle = getHeaderSubtitle(resolvedAllowedItems);
+
+  const uploadOrderButtonLabel =
+    itemType === 'hanhaba'
+      ? 'この画像で半幅帯・角帯に仕立てる（16,500円） →'
+      : itemType === 'kyobukuro'
+        ? 'この画像で京袋帯に仕立てる（28,600円） →'
+        : kimonoStyle === 'awase'
+          ? 'この画像で袷着物に仕立てる（66,000円） →'
+          : 'この画像で単衣着物・浴衣に仕立てる（49,500円） →';
 
   return (
     <div className="min-h-screen bg-[#fafafa] text-neutral-900 flex flex-col">
@@ -1024,6 +1088,35 @@ function KimonoObiLabContent({
 
               {uploadedImageUrl && (
                 <section className="p-5 sm:p-6 space-y-4 bg-neutral-50/40">
+                  {itemType === 'kimono' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleKimonoStyleChange('hitoe')}
+                        className={`p-2.5 border text-left transition-colors ${
+                          kimonoStyle === 'hitoe'
+                            ? 'bg-neutral-950 text-white border-neutral-950'
+                            : 'bg-white text-neutral-800 border-neutral-200 hover:border-neutral-400'
+                        }`}
+                      >
+                        <div className="text-[11.5px] font-medium">単衣着物・浴衣</div>
+                        <div className="font-mono text-[10.5px] mt-0.5">49,500円（税込）</div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleKimonoStyleChange('awase')}
+                        className={`p-2.5 border text-left transition-colors ${
+                          kimonoStyle === 'awase'
+                            ? 'bg-neutral-950 text-white border-neutral-950'
+                            : 'bg-white text-neutral-800 border-neutral-200 hover:border-neutral-400'
+                        }`}
+                      >
+                        <div className="text-[11.5px] font-medium">袷着物</div>
+                        <div className="font-mono text-[10.5px] mt-0.5">66,000円（税込）</div>
+                      </button>
+                    </div>
+                  )}
+
                   <div>
                     <label
                       htmlFor="upload-pattern-title"
@@ -1048,13 +1141,13 @@ function KimonoObiLabContent({
                       type="button"
                       onClick={handleOrderClick}
                       disabled={uploadingImage || isSubmittingOrder}
-                      className="w-full py-3.5 px-4 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-50 text-white text-[13px] font-medium tracking-[0.1em] transition-colors"
+                      className="w-full py-3.5 px-4 bg-neutral-950 hover:bg-neutral-800 disabled:opacity-50 text-white text-[13px] font-medium tracking-[0.06em] transition-colors"
                     >
                       {uploadingImage
                         ? '画像を準備中...'
                         : isSubmittingOrder
                           ? 'デザインデータを送信中...'
-                          : 'この持ち込み画像で仕立てる →'}
+                          : uploadOrderButtonLabel}
                     </button>
 
                     <button
@@ -1091,6 +1184,12 @@ function KimonoObiLabContent({
               setGeoBgColor={setGeoBgColor}
               geoPatternColor={geoPatternColor}
               setGeoPatternColor={setGeoPatternColor}
+              obiLiningColor={obiLiningColor}
+              setObiLiningColor={setObiLiningColor}
+              kimonoStyle={kimonoStyle}
+              setKimonoStyle={handleKimonoStyleChange}
+              kimonoHakkakeColor={kimonoHakkakeColor}
+              setKimonoHakkakeColor={setKimonoHakkakeColor}
               showGeoPaletteFor={showGeoPaletteFor}
               setShowGeoPaletteFor={setShowGeoPaletteFor}
               patternTitle={patternTitle}
