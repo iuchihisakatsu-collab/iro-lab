@@ -1,5 +1,14 @@
 // app/lib/orders/makeshop.ts
-export type IroLabItemType = 'obiage' | 'haneri' | 'zori';
+import type { IroItemType, OrderPayload, OrderResult } from './types';
+
+export type IroLabItemType =
+  | 'obiage'
+  | 'haneri'
+  | 'zori'
+  | 'hanhaba'
+  | 'kyobukuro'
+  | 'kimono_hitoe'
+  | 'kimono_awase';
 
 export interface IroLabItemSpec {
   itemType: IroLabItemType;
@@ -12,6 +21,13 @@ export interface IroLabItemSpec {
   routePath: string;
   blobFolder: string;
 }
+
+const DEFAULT_MAKESHOP_URLS: Partial<Record<IroLabItemType, string>> = {
+  hanhaba: 'https://store.gofukuyasan.com/view/item/000000007447',
+  kyobukuro: 'https://store.gofukuyasan.com/view/item/000000007448',
+  kimono_hitoe: 'https://store.gofukuyasan.com/view/item/000000007449',
+  kimono_awase: 'https://store.gofukuyasan.com/view/item/000000007450',
+};
 
 export const IRO_LAB_ITEM_SPECS: Record<IroLabItemType, IroLabItemSpec> = {
   obiage: {
@@ -46,6 +62,50 @@ export const IRO_LAB_ITEM_SPECS: Record<IroLabItemType, IroLabItemSpec> = {
     idPrefix: 'ZR',
     routePath: '/zori',
     blobFolder: 'iro-lab/orders/zori',
+  },
+  hanhaba: {
+    itemType: 'hanhaba',
+    label: '半幅帯・角帯',
+    fullLabel: '半幅帯・角帯（プリント基準幅18cm／裏地は20色以上のストックから近似色）',
+    dimensions: '40×40cmマスター原画（製品：半幅 約16.5×400cm ／ 角帯 約10.5×400cm）',
+    priceTaxIncluded: '16,500円（税込）',
+    priceNumber: 16500,
+    idPrefix: 'HHB',
+    routePath: '/',
+    blobFolder: 'iro-lab/orders/hanhaba',
+  },
+  kyobukuro: {
+    itemType: 'kyobukuro',
+    label: '京袋帯',
+    fullLabel: '京袋帯（プリント基準幅34cm／裏地は20色以上のストックから近似色）',
+    dimensions: '40×40cmマスター原画（製品：幅 約31×長さ 約380cm）',
+    priceTaxIncluded: '28,600円（税込）',
+    priceNumber: 28600,
+    idPrefix: 'KBK',
+    routePath: '/',
+    blobFolder: 'iro-lab/orders/kyobukuro',
+  },
+  kimono_hitoe: {
+    itemType: 'kimono_hitoe',
+    label: '単衣着物・浴衣',
+    fullLabel: '単衣着物・浴衣（木綿 ／ 東レ セオα・反物幅38cm）',
+    dimensions: '40×40cmマスター原画（反物幅38cm）',
+    priceTaxIncluded: '49,500円（税込）',
+    priceNumber: 49500,
+    idPrefix: 'KMH',
+    routePath: '/kimono',
+    blobFolder: 'iro-lab/orders/kimono-hitoe',
+  },
+  kimono_awase: {
+    itemType: 'kimono_awase',
+    label: '袷着物',
+    fullLabel: '袷着物（東レ シルジェリー・反物幅38cm／八掛は20色以上のストックから近似色）',
+    dimensions: '40×40cmマスター原画（反物幅38cm）',
+    priceTaxIncluded: '66,000円（税込）',
+    priceNumber: 66000,
+    idPrefix: 'KMA',
+    routePath: '/kimono',
+    blobFolder: 'iro-lab/orders/kimono-awase',
   },
 };
 
@@ -85,10 +145,12 @@ export interface SendOrderEmailResult {
 export interface SubmitIroLabOrderInput {
   itemType: IroLabItemType;
   title: string;
-  /** 確認シートPNG（Data URL または Blob のどちらか必須） */
+  /** 確認シートPNGまたはマスター原画PNG（Data URL / Blob / 既存アップロード済みURLのいずれか必須） */
   sheetDataUrl?: string;
   sheetBlob?: Blob;
-  /** 省略時は自動採番（例：IRO-OB-20261219-A3F9K） */
+  /** すでに Vercel Blob 等に保存済みの https URL をそのまま使う場合 */
+  existingImageUrl?: string;
+  /** 省略時は自動採番（例：IRO-HHB-20261221-A3F9K） */
   designId?: string;
   /** 工場PC復元用 ?print=1&spec=... の spec 値 */
   specParam?: string;
@@ -180,14 +242,23 @@ function getJstDateParts(now = new Date()): {
 }
 
 /**
- * 確定済みの月次締切・発送予定ルール（JST基準）を返す
+ * 品目ごとの締切・納期ルール（JST基準）を返す
+ * ・帯（半幅帯・角帯 / 京袋帯）：随時受注生産（納期約2ヶ月）
+ * ・着物（単衣・浴衣 / 袷）：随時受注生産（納期約3ヶ月）
+ * ・草履（納期約2ヶ月）：月次集計
  * ・帯揚げ / 半衿：第1回〜2027/1/31 → 2027年2月下旬ごろ順次発送
- * ・草履（納期約2ヶ月）：年内注文 → 2027年2月末ごろ ／ 1月注文 → 2027年3月末ごろ順次発送
  */
 export function resolveOrderBatchSchedule(
   now = new Date(),
   itemType?: IroLabItemType
 ): string {
+  if (itemType === 'hanhaba' || itemType === 'kyobukuro') {
+    return '随時受注生産（ご注文確定から約2ヶ月でお届け予定）';
+  }
+  if (itemType === 'kimono_hitoe' || itemType === 'kimono_awase') {
+    return '随時受注生産（ご注文確定から約3ヶ月でお届け予定）';
+  }
+
   const { year, month, day } = getJstDateParts(now);
   const yyyymmdd = year * 10000 + month * 100 + day;
 
@@ -222,7 +293,7 @@ export function resolveOrderBatchSchedule(
 }
 
 /**
- * 品目ごとの月次締切・発送予定ルールを返す
+ * 品目ごとの締切・納期ルールを返す
  */
 export function resolveItemBatchSchedule(
   itemType: IroLabItemType,
@@ -233,7 +304,7 @@ export function resolveItemBatchSchedule(
 
 /**
  * 名入れ欄（#namePrint）および工房照合に使うデザインIDを生成する
- * 例：IRO-OB-20261219-A3F9K
+ * 例：IRO-HHB-20261221-A3F9K
  */
 export function generateDesignId(itemType: IroLabItemType, now = new Date()): string {
   const spec = IRO_LAB_ITEM_SPECS[itemType];
@@ -259,7 +330,7 @@ export function getIroLabBaseUrl(): string {
 }
 
 /**
- * MakeShop商品ページの基本URLを環境変数から取得する
+ * MakeShop商品ページの基本URLを環境変数（未設定時は確定済みデフォルトURL）から取得する
  * （Next.js のクライアント埋め込みに対応するため個別参照）
  */
 export function getMakeshopProductBaseUrl(itemType: IroLabItemType): string {
@@ -270,8 +341,22 @@ export function getMakeshopProductBaseUrl(itemType: IroLabItemType): string {
     raw = (process.env.NEXT_PUBLIC_MAKESHOP_HANERI_URL ?? '').trim();
   } else if (itemType === 'zori') {
     raw = (process.env.NEXT_PUBLIC_MAKESHOP_ZORI_URL ?? '').trim();
+  } else if (itemType === 'hanhaba') {
+    raw = (process.env.NEXT_PUBLIC_MAKESHOP_HANHABA_URL ?? '').trim();
+  } else if (itemType === 'kyobukuro') {
+    raw = (process.env.NEXT_PUBLIC_MAKESHOP_KYOBUKURO_URL ?? '').trim();
+  } else if (itemType === 'kimono_hitoe') {
+    raw = (process.env.NEXT_PUBLIC_MAKESHOP_KIMONO_HITOE_URL ?? '').trim();
+  } else if (itemType === 'kimono_awase') {
+    raw = (process.env.NEXT_PUBLIC_MAKESHOP_KIMONO_AWASE_URL ?? '').trim();
   }
-  return isValidHttpUrl(raw) ? raw : '';
+
+  if (isValidHttpUrl(raw)) {
+    return raw;
+  }
+
+  const fallback = DEFAULT_MAKESHOP_URLS[itemType] ?? '';
+  return isValidHttpUrl(fallback) ? fallback : '';
 }
 
 /**
@@ -301,7 +386,8 @@ export function buildMakeshopRedirectUrl(params: {
   imageUrl: string;
   baseUrlOverride?: string;
 }): { url: string; configured: boolean } {
-  const baseUrl = (params.baseUrlOverride ?? '').trim() || getMakeshopProductBaseUrl(params.itemType);
+  const baseUrl =
+    (params.baseUrlOverride ?? '').trim() || getMakeshopProductBaseUrl(params.itemType);
   if (!baseUrl || !isValidHttpUrl(baseUrl)) {
     return { url: '', configured: false };
   }
@@ -324,7 +410,7 @@ export function dataUrlToBlob(dataUrl: string): Blob {
   const trimmed = dataUrl.trim();
   const match = trimmed.match(/^data:([^;]+);base64,([\s\S]+)$/);
   if (!match) {
-    throw new Error('確認シート画像の形式が不正です（Data URL を確認してください）。');
+    throw new Error('画像データの形式が不正です（Data URL を確認してください）。');
   }
 
   const mimeType = match[1].trim().toLowerCase() || 'image/png';
@@ -376,7 +462,7 @@ async function parseJsonResponse<T>(res: Response, fallbackMessage: string): Pro
 }
 
 /**
- * 確認シート画像を /api/upload-blob へ multipart/form-data でアップロードする
+ * 確認シート画像またはマスター原画画像を /api/upload-blob へ multipart/form-data でアップロードする
  */
 export async function uploadOrderSheetToBlob(params: {
   itemType: IroLabItemType;
@@ -393,7 +479,7 @@ export async function uploadOrderSheetToBlob(params: {
   } else if (params.sheetDataUrl) {
     blob = dataUrlToBlob(params.sheetDataUrl);
   } else {
-    throw new Error('確認シート画像データがありません。');
+    throw new Error('アップロードする画像データがありません。');
   }
 
   const mimeType = blob.type || 'image/png';
@@ -412,10 +498,7 @@ export async function uploadOrderSheetToBlob(params: {
     body: formData,
   });
 
-  return parseJsonResponse<UploadSheetResult>(
-    res,
-    '確認シート画像の保存に失敗しました'
-  );
+  return parseJsonResponse<UploadSheetResult>(res, 'デザイン画像の保存に失敗しました');
 }
 
 /**
@@ -468,7 +551,7 @@ export async function sendOrderNotificationEmail(
 /**
  * 注文ボタン押下時の一連の処理をまとめて実行する
  * 1. デザインID採番
- * 2. 確認シートPNGを Vercel Blob（Public）へ保存
+ * 2. 画像を Vercel Blob（Public）へ保存（既存URLがある場合はそのまま利用）
  * 3. /api/send-email で工房へメール送信
  * 4. MakeShop遷移URLを組み立てて返す
  */
@@ -480,12 +563,29 @@ export async function submitIroLabOrder(
   const title = input.title.trim() || `カスタム${spec.label}`;
   const requireEmailSuccess = input.requireEmailSuccess ?? true;
 
-  const upload = await uploadOrderSheetToBlob({
-    itemType: input.itemType,
-    designId,
-    sheetBlob: input.sheetBlob,
-    sheetDataUrl: input.sheetDataUrl,
-  });
+  let uploadedUrl = '';
+  let uploadedPathname = '';
+
+  const trimmedExistingUrl = (input.existingImageUrl ?? '').trim();
+  if (trimmedExistingUrl && isValidHttpUrl(trimmedExistingUrl)) {
+    uploadedUrl = trimmedExistingUrl;
+  } else {
+    const isMasterTextileItem =
+      input.itemType === 'hanhaba' ||
+      input.itemType === 'kyobukuro' ||
+      input.itemType === 'kimono_hitoe' ||
+      input.itemType === 'kimono_awase';
+
+    const upload = await uploadOrderSheetToBlob({
+      itemType: input.itemType,
+      designId,
+      sheetBlob: input.sheetBlob,
+      sheetDataUrl: input.sheetDataUrl,
+      filename: isMasterTextileItem ? `${designId}-master` : `${designId}-sheet`,
+    });
+    uploadedUrl = upload.url;
+    uploadedPathname = upload.pathname;
+  }
 
   const resolvedPrintUrl =
     (input.printUrl ?? '').trim() ||
@@ -501,7 +601,7 @@ export async function submitIroLabOrder(
       designId,
       title,
       itemType: input.itemType,
-      sheetImageUrl: upload.url,
+      sheetImageUrl: uploadedUrl,
       printUrl: resolvedPrintUrl,
       printPath: input.printPath,
       specParam: input.specParam,
@@ -516,7 +616,14 @@ export async function submitIroLabOrder(
     });
     emailSent = Boolean(emailRes.success);
     emailId = emailRes.id ?? null;
-    if (emailRes.batchSchedule && input.itemType !== 'zori') {
+    if (
+      emailRes.batchSchedule &&
+      input.itemType !== 'zori' &&
+      input.itemType !== 'hanhaba' &&
+      input.itemType !== 'kyobukuro' &&
+      input.itemType !== 'kimono_hitoe' &&
+      input.itemType !== 'kimono_awase'
+    ) {
       batchSchedule = emailRes.batchSchedule;
     }
   } catch (err: unknown) {
@@ -531,14 +638,14 @@ export async function submitIroLabOrder(
     itemType: input.itemType,
     designId,
     title,
-    imageUrl: upload.url,
+    imageUrl: uploadedUrl,
     baseUrlOverride: input.makeshopBaseUrl,
   });
 
   return {
     designId,
-    sheetImageUrl: upload.url,
-    sheetPathname: upload.pathname,
+    sheetImageUrl: uploadedUrl,
+    sheetPathname: uploadedPathname,
     printUrl: resolvedPrintUrl,
     makeshopUrl: makeshop.url,
     makeshopConfigured: makeshop.configured,
@@ -547,4 +654,63 @@ export async function submitIroLabOrder(
     emailError,
     batchSchedule,
   };
+}
+
+function mapLegacyItemType(itemType?: IroItemType): IroLabItemType {
+  if (
+    itemType === 'obiage' ||
+    itemType === 'haneri' ||
+    itemType === 'zori' ||
+    itemType === 'hanhaba' ||
+    itemType === 'kyobukuro' ||
+    itemType === 'kimono_hitoe' ||
+    itemType === 'kimono_awase'
+  ) {
+    return itemType;
+  }
+  if (itemType === 'kimono') {
+    return 'kimono_hitoe';
+  }
+  return 'hanhaba';
+}
+
+/**
+ * orders/index.ts 互換用ラッパー
+ */
+export async function processMakeshopOrder(payload: OrderPayload): Promise<OrderResult> {
+  try {
+    const resolvedItemType = mapLegacyItemType(payload.itemType);
+    const trimmedImage = (payload.imageUrl ?? '').trim();
+    const isDataUrl = trimmedImage.startsWith('data:');
+
+    const result = await submitIroLabOrder({
+      itemType: resolvedItemType,
+      title: payload.title,
+      designId: payload.serialNumber,
+      sheetDataUrl: isDataUrl ? trimmedImage : undefined,
+      existingImageUrl: !isDataUrl ? trimmedImage : undefined,
+      specSummary: payload.specSummary,
+    });
+
+    if (!result.makeshopConfigured || !result.makeshopUrl) {
+      return {
+        success: false,
+        message: 'MakeShopの商品ページURLが設定されていません。',
+      };
+    }
+
+    return {
+      success: true,
+      redirectUrl: result.makeshopUrl,
+      productId: result.designId,
+    };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      message:
+        err instanceof Error
+          ? err.message
+          : 'MakeShop連携処理中にエラーが発生しました。',
+    };
+  }
 }
