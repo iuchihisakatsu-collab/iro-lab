@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import LabHeader from './LabHeader';
 import GeometricDesignerPanel, {
@@ -12,6 +12,13 @@ import TextilePreviewArea, {
 } from './TextilePreviewArea';
 import { processMakeshopOrder } from '../lib/orders/makeshop';
 import { isLightColor } from '../lib/colors';
+import {
+  isPatternSyncEnabled,
+  loadSharedPattern,
+  saveSharedPattern,
+  subscribeSharedPattern,
+  type SharedPatternState,
+} from '../lib/sharedPattern';
 
 export type AccessoryItemType = 'haneri' | 'obiage';
 
@@ -44,6 +51,7 @@ interface PersistedAccessoryState {
   title: string;
   memo: string;
   coordHex: string;
+  updatedAt: number;
 }
 
 const ACCESSORY_CONFIGS: Record<AccessoryItemType, AccessoryConfig> = {
@@ -204,29 +212,112 @@ function createSerialId(prefix: string): string {
   return `IRO-${prefix}-${num}`;
 }
 
-function saveAccessoryStateToSession(
+function saveAccessoryStateToLocal(
   key: string,
   state: PersistedAccessoryState
 ): void {
   try {
     if (typeof window === 'undefined') return;
-    window.sessionStorage.setItem(key, JSON.stringify(state));
+    window.localStorage.setItem(key, JSON.stringify(state));
   } catch {
     // ストレージ制限時も本体動作は継続
   }
 }
 
-function loadAccessoryStateFromSession(
+function loadAccessoryStateFromLocal(
   key: string
 ): Partial<PersistedAccessoryState> | null {
   try {
     if (typeof window === 'undefined') return null;
-    const raw = window.sessionStorage.getItem(key);
+    const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     return JSON.parse(raw) as Partial<PersistedAccessoryState>;
   } catch {
     return null;
   }
+}
+
+function sharedToGeometricDesign(
+  shared: SharedPatternState,
+  fallback: GeometricDesignState
+): GeometricDesignState {
+  let patternId: GeometricDesignState['patternId'] = fallback.patternId;
+  if (shared.patternType === 'checker') patternId = 'ichimatsu';
+  else if (shared.patternType === 'stripe') {
+    patternId = shared.stripeDir === 'horizontal' ? 'stripe_h' : 'stripe_v';
+  } else if (
+    shared.patternType === 'grid' ||
+    shared.patternType === 'gingham'
+  ) {
+    patternId = 'grid';
+  } else if (shared.patternType === 'dot') patternId = 'polkadot';
+  else if (shared.patternType === 'houndstooth') patternId = 'chidori';
+
+  return {
+    patternId,
+    bgColor: shared.bgColor,
+    patternColor: shared.patternColor,
+    primaryMm: Math.max(2, Math.round(shared.primaryMm)),
+    secondaryMm: Math.max(1, Math.round(shared.secondaryMm)),
+  };
+}
+
+function geometricDesignToShared(
+  design: GeometricDesignState
+): SharedPatternState {
+  if (design.patternId === 'ichimatsu') {
+    return {
+      patternType: 'checker',
+      stripeDir: 'vertical',
+      dotLayout: 'staggered',
+      bgColor: design.bgColor,
+      patternColor: design.patternColor,
+      primaryMm: design.primaryMm,
+      secondaryMm: design.primaryMm,
+    };
+  }
+  if (design.patternId === 'stripe_v' || design.patternId === 'stripe_h') {
+    return {
+      patternType: 'stripe',
+      stripeDir: design.patternId === 'stripe_h' ? 'horizontal' : 'vertical',
+      dotLayout: 'staggered',
+      bgColor: design.bgColor,
+      patternColor: design.patternColor,
+      primaryMm: design.primaryMm,
+      secondaryMm: design.secondaryMm,
+    };
+  }
+  if (design.patternId === 'grid') {
+    return {
+      patternType: 'grid',
+      stripeDir: 'vertical',
+      dotLayout: 'staggered',
+      bgColor: design.bgColor,
+      patternColor: design.patternColor,
+      primaryMm: design.primaryMm,
+      secondaryMm: design.secondaryMm,
+    };
+  }
+  if (design.patternId === 'chidori') {
+    return {
+      patternType: 'houndstooth',
+      stripeDir: 'vertical',
+      dotLayout: 'staggered',
+      bgColor: design.bgColor,
+      patternColor: design.patternColor,
+      primaryMm: design.primaryMm,
+      secondaryMm: design.primaryMm,
+    };
+  }
+  return {
+    patternType: 'dot',
+    stripeDir: 'vertical',
+    dotLayout: 'staggered',
+    bgColor: design.bgColor,
+    patternColor: design.patternColor,
+    primaryMm: design.primaryMm,
+    secondaryMm: design.secondaryMm,
+  };
 }
 
 export interface AccessoryLabProps {
@@ -247,7 +338,7 @@ export default function AccessoryLab({
   showHeader = true,
 }: AccessoryLabProps) {
   const config = ACCESSORY_CONFIGS[itemType];
-  const stateStorageKey = `iro_lab_accessory_state_v1_${itemType}`;
+  const stateStorageKey = `iro-lab:accessory-state:v1:${itemType}`;
 
   const [isStateRestored, setIsStateRestored] = useState(false);
   const [design, setDesign] = useState<GeometricDesignState>(
@@ -268,29 +359,90 @@ export default function AccessoryLab({
   } | null>(null);
 
   const copyTimerRef = useRef<number | null>(null);
+  const skipNextPersistRef = useRef<boolean>(true);
+  const lastAppliedSharedTsRef = useRef<number>(0);
 
-  // タブ移動時のリセット防止：sessionStorage から前回の状態を復元
+  const applyShared = useCallback(
+    (shared: SharedPatternState) => {
+      setDesign((prev) => sharedToGeometricDesign(shared, prev));
+      if (shared.updatedAt) {
+        lastAppliedSharedTsRef.current = shared.updatedAt;
+      }
+    },
+    []
+  );
+
+  // 初回マウント時：ページ専用保存と共通柄(sharedPattern)を比較して復元
   useEffect(() => {
-    const saved = loadAccessoryStateFromSession(stateStorageKey);
+    skipNextPersistRef.current = true;
+    const saved = loadAccessoryStateFromLocal(stateStorageKey);
+    const syncOn = isPatternSyncEnabled();
+    const shared = syncOn ? loadSharedPattern() : null;
+
     if (saved) {
       if (saved.design) setDesign(saved.design);
       if (typeof saved.title === 'string') setTitle(saved.title);
       if (typeof saved.memo === 'string') setMemo(saved.memo);
       if (typeof saved.coordHex === 'string') setCoordHex(saved.coordHex);
     }
-    setIsStateRestored(true);
-  }, [stateStorageKey]);
 
-  // 状態変更のたびに sessionStorage へ自動保存（復元完了後のみ）
+    const localUpdatedAt =
+      typeof saved?.updatedAt === 'number' ? saved.updatedAt : 0;
+    const sharedUpdatedAt =
+      typeof shared?.updatedAt === 'number' ? shared.updatedAt : 0;
+
+    if (
+      shared &&
+      (!saved ||
+        (shared.sourceItem !== itemType && sharedUpdatedAt > localUpdatedAt))
+    ) {
+      applyShared(shared);
+    }
+
+    setIsStateRestored(true);
+  }, [stateStorageKey, itemType, applyShared]);
+
+  // 共通柄の変更を購読
   useEffect(() => {
     if (!isStateRestored) return;
-    saveAccessoryStateToSession(stateStorageKey, {
+    return subscribeSharedPattern(() => {
+      if (!isPatternSyncEnabled()) return;
+      const shared = loadSharedPattern();
+      if (!shared) return;
+      if (shared.sourceItem === itemType) return;
+      if (
+        shared.updatedAt &&
+        shared.updatedAt <= lastAppliedSharedTsRef.current
+      ) {
+        return;
+      }
+      skipNextPersistRef.current = true;
+      applyShared(shared);
+    });
+  }, [isStateRestored, itemType, applyShared]);
+
+  // 状態変更のたびに localStorage ＆ sharedPattern へ自動保存（初期復元直後はスキップ）
+  useEffect(() => {
+    if (!isStateRestored) return;
+    if (skipNextPersistRef.current) {
+      skipNextPersistRef.current = false;
+      return;
+    }
+
+    const now = Date.now();
+    saveAccessoryStateToLocal(stateStorageKey, {
       design,
       title,
       memo,
       coordHex,
+      updatedAt: now,
     });
-  }, [isStateRestored, stateStorageKey, design, title, memo, coordHex]);
+
+    if (isPatternSyncEnabled()) {
+      lastAppliedSharedTsRef.current = now;
+      saveSharedPattern(geometricDesignToShared(design), itemType);
+    }
+  }, [isStateRestored, stateStorageKey, itemType, design, title, memo, coordHex]);
 
   useEffect(() => {
     setSerialNumber(createSerialId(config.idPrefix));
