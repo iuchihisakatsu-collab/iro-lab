@@ -16,6 +16,7 @@ import {
   generateDotSvg,
   generateGinghamSvg,
   generateGridSvg,
+  generateHoundstoothSvg,
   generateStripeSvg,
   svgToHighResPng,
 } from '../utils/geometricPatterns';
@@ -132,12 +133,12 @@ function parseItemTypeParam(
 
 function getHeaderSubtitle(allowed: KimonoObiItemType[]): string {
   if (allowed.length === 1 && allowed[0] === 'kimono') {
-    return '着物（反物幅38cm）× 日本の伝統色114色 × 幾何学6柄';
+    return 'イロラボ｜着物（反物幅38cm）× 日本の伝統色114色 × 幾何学7柄';
   }
   if (!allowed.includes('kimono')) {
-    return '半幅帯・角帯・京袋帯 × 日本の伝統色114色 × 幾何学6柄';
+    return 'イロラボ｜半幅帯・角帯・京袋帯 × 日本の伝統色114色 × 幾何学7柄';
   }
-  return '日本の伝統色114色 × 幾何学6柄';
+  return 'イロラボ｜日本の伝統色114色 × 幾何学7柄';
 }
 
 function getColorNameFromHex(hex: string): string {
@@ -567,6 +568,13 @@ function KimonoObiLabContent({
         checkColor: geoPatternColor,
       });
       tileSize = lineWidth * 2;
+    } else if (geoPatternType === 'houndstooth') {
+      svgString = generateHoundstoothSvg({
+        blockSize: lineWidth,
+        bgColor: geoBgColor,
+        checkColor: geoPatternColor,
+      });
+      tileSize = Math.max(4, lineWidth * 2);
     }
 
     setBgSizeMm(tileSize);
@@ -617,6 +625,7 @@ function KimonoObiLabContent({
     if (geoPatternType === 'grid') baseName = '格子柄';
     if (geoPatternType === 'gingham') baseName = 'ギンガム';
     if (geoPatternType === 'checker') baseName = '市松模様';
+    if (geoPatternType === 'houndstooth') baseName = '千鳥格子';
 
     if (geoPatternType === 'plain') {
       setPatternTitle(bgName ? bgName + 'の色無地' : '色無地');
@@ -773,6 +782,7 @@ function KimonoObiLabContent({
       grid: '格子',
       gingham: 'ギンガムチェック',
       checker: '市松',
+      houndstooth: '千鳥格子',
     };
     return typeLabels[geoPatternType];
   }, [creationMode, geoPatternType, stripeDir, dotLayout]);
@@ -783,7 +793,7 @@ function KimonoObiLabContent({
     if (geoPatternType === 'dot') {
       return `水玉の直径 ${dotRadius * 2}mm ／ 間隔 ${gapWidth}mm（1リピート ${bgSizeMm}mm角）`;
     }
-    if (geoPatternType === 'checker') {
+    if (geoPatternType === 'checker' || geoPatternType === 'houndstooth') {
       return `1マス ${lineWidth}mm（1リピート ${bgSizeMm}mm角）`;
     }
     return `線の太さ ${lineWidth}mm ／ 間隔 ${gapWidth}mm（1リピート ${bgSizeMm}mm角）`;
@@ -1426,7 +1436,7 @@ function KimonoObiLabContent({
 
       <footer className="border-t border-neutral-200 bg-white">
         <div className="w-full max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[9.5px] tracking-[0.14em] text-neutral-400">
-          <span>IRO-LAB / 色の実験室</span>
+          <span>イロラボ / IRO-LAB 色の実験室</span>
           <span>400mm MASTER SPECIFICATION</span>
         </div>
       </footer>
@@ -1441,7 +1451,7 @@ export default function KimonoObiLab({
   const fallbackSubtitle =
     allowedItems && allowedItems.length > 0
       ? getHeaderSubtitle(allowedItems)
-      : '日本の伝統色114色 × 幾何学6柄';
+      : 'イロラボ｜日本の伝統色114色 × 幾何学7柄';
 
   return (
     <Suspense
