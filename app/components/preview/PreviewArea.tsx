@@ -62,16 +62,16 @@ export default function PreviewArea(props: PreviewAreaProps) {
   // ★ 着物の帯の表示モード（無地 / 現在の図案 / アップロード画像）
   const [useCurrentPatternForObi, setUseCurrentPatternForObi] = useState<boolean>(false);
 
-  // ★ 着物の帯（obi_2.png）の柄あわせ調整パラメータ
+  // ★ 着物の帯（obi_2.png：実寸高さ15cm基準）の柄あわせ調整パラメータ
   const [kimonoObiOffset, setKimonoObiOffset] = useState({
     rot: 0,
-    scale: 50,
+    scale: 32,
     x: 50,
     y: 50,
   });
 
-  // ★ 着物全パーツの一括倍率コントロール用
-  const [kimonoGlobalScale, setKimonoGlobalScale] = useState<number>(50);
+  // ★ 着物全パーツの一括倍率コントロール用（obi_2.png 高さ15cm基準：初期値32%）
+  const [kimonoGlobalScale, setKimonoGlobalScale] = useState<number>(32);
 
   // ★ 1. 半幅帯パーツ定義（確定数値を初期値に完全焼き付け）
   const [hanhabaOffsets, setHanhabaOffsets] = useState([
@@ -91,23 +91,24 @@ export default function PreviewArea(props: PreviewAreaProps) {
     { id: 'taiko', name: 'お太鼓（幅31cm）',         file: 'kyoubukurotakio.png', z: 50, rot: 1,  scale: 100, x: 75.5, y: 47 },
   ]);
 
-  // ★ 3. 着物パーツ定義（初期倍率を半分の 50 に設定＋実寸目安を明記）
+  // ★ 3. 着物パーツ定義（obi_2.png 実寸高さ15cm基準：初期倍率 32%）
   const [kimonoOffsets, setKimonoOffsets] = useState([
-    { id: 'usiromigoro', name: '後ろ身頃（反物幅 約38cm）',     file: 'usiromigoro_75.png',   z: 2,  rot: -15, scale: 50, x: 50,   y: 50 },
-    { id: 'hidarisode2', name: '左袖・奥（袖幅 約34cm）',       file: 'hidarisode2_175.png',  z: 3,  rot: 85,  scale: 50, x: 49,   y: 50 },
-    { id: 'hidarisode',  name: '左袖・手前（袖幅 約34cm）',     file: 'hidarisode_150.png',   z: 4,  rot: 60,  scale: 50, x: 49.5, y: 50 },
-    { id: 'migisode',    name: '右袖（袖幅 約34cm）',           file: 'migisode_165.png',     z: 5,  rot: 75,  scale: 50, x: 49,   y: 50 },
-    { id: 'maemigoro2',  name: '前身頃・下（反物幅 約38cm）',   file: 'maemigoro2_140.png',   z: 6,  rot: 75,  scale: 50, x: 45.5, y: 50 },
-    { id: 'maemigoro',   name: '前身頃・上（反物幅 約38cm）',   file: 'maemigoro_105.png',    z: 7,  rot: 15,  scale: 50, x: 50,   y: 50 },
-    { id: 'maeokumi',    name: '前衽・おくみ（幅 約15cm）',     file: 'maeokumi_110.png',     z: 8,  rot: 20,  scale: 50, x: 50,   y: 50 },
-    { id: 'migieri',     name: '右衿（幅 約6cm）',              file: 'migieri_65.png',       z: 9,  rot: -25, scale: 50, x: 47.5, y: 50 },
-    { id: 'hidarieri',   name: '左衿（幅 約6cm）',              file: 'hidarieri_117.png',    z: 10, rot: 31,  scale: 50, x: 52,   y: 50 },
+    { id: 'usiromigoro', name: '後ろ身頃（反物幅 約38cm）',     file: 'usiromigoro_75.png',   z: 2,  rot: -15, scale: 32, x: 50,   y: 50 },
+    { id: 'hidarisode2', name: '左袖・奥（袖幅 約34cm）',       file: 'hidarisode2_175.png',  z: 3,  rot: 85,  scale: 32, x: 49,   y: 50 },
+    { id: 'hidarisode',  name: '左袖・手前（袖幅 約34cm）',     file: 'hidarisode_150.png',   z: 4,  rot: 60,  scale: 32, x: 49.5, y: 50 },
+    { id: 'migisode',    name: '右袖（袖幅 約34cm）',           file: 'migisode_165.png',     z: 5,  rot: 75,  scale: 32, x: 49,   y: 50 },
+    { id: 'maemigoro2',  name: '前身頃・下（反物幅 約38cm）',   file: 'maemigoro2_140.png',   z: 6,  rot: 75,  scale: 32, x: 45.5, y: 50 },
+    { id: 'maemigoro',   name: '前身頃・上（反物幅 約38cm）',   file: 'maemigoro_105.png',    z: 7,  rot: 15,  scale: 32, x: 50,   y: 50 },
+    { id: 'maeokumi',    name: '前衽・おくみ（幅 約15cm）',     file: 'maeokumi_110.png',     z: 8,  rot: 20,  scale: 32, x: 50,   y: 50 },
+    { id: 'migieri',     name: '右衿（幅 約6cm）',              file: 'migieri_65.png',       z: 9,  rot: -25, scale: 32, x: 47.5, y: 50 },
+    { id: 'hidarieri',   name: '左衿（幅 約6cm）',              file: 'hidarieri_117.png',    z: 10, rot: 31,  scale: 32, x: 52,   y: 50 },
   ]);
 
-  // 着物全パーツの一括倍率変更ハンドラ
+  // 着物全パーツの一括倍率変更ハンドラ（帯も同時に同期）
   const handleKimonoGlobalScaleChange = (newScale: number) => {
     setKimonoGlobalScale(newScale);
     setKimonoOffsets((prev) => prev.map((part) => ({ ...part, scale: newScale })));
+    setKimonoObiOffset((prev) => ({ ...prev, scale: newScale }));
   };
 
   // アイテム別のスライダー変更ハンドラ
@@ -401,7 +402,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
           <div className="w-full h-full" style={{ backgroundColor: kimonoObiageColor }} />
         </div>
 
-        {/* 帯レイヤー（無地 / 現在の図案 / アップロード帯画像 すべてスライダー連動対応） */}
+        {/* 帯レイヤー（obi_2.png：高さ15cm基準 / 無地・現在の図案・アップロード帯画像） */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -462,7 +463,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
       : kimonoOffsets;
 
   return (
-    /* ★ スマホでは画面を塞がないよう sticky を解除（PCのみ左固定） */
     <div ref={previewRef} className="w-full lg:w-1/2 shrink-0 lg:sticky lg:top-8 z-30 flex flex-col gap-3">
       <div className="bg-white border border-zinc-300 shadow-xl overflow-hidden animate-fade-in">
         
@@ -866,7 +866,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 </span>
               </h4>
               <p className="text-[9px] text-zinc-500 leading-normal">
-                40cm角反物データ（20cm格子＝正方形4つ）を基準に、生地を裁断する前の柄の出方を確認・微調整するためのシミュレーターです。お客様が操作されても注文データには影響しません。
+                帯（obi_2.png＝実寸高さ15cm）を定規とし、20cm格子1マスが帯の高さの約1.33倍になるよう合わせます。お客様が操作されても注文データには影響しません。
               </p>
             </div>
 
@@ -874,12 +874,12 @@ export default function PreviewArea(props: PreviewAreaProps) {
             {itemType === 'kimono' && (
               <div className="mb-3 p-3 bg-amber-50 border border-amber-300 rounded">
                 <div className="flex justify-between text-[10px] font-black text-amber-950 mb-1">
-                  <span>着物全パーツ一括倍率（全体サイズ感の基準）</span>
+                  <span>着物＆帯 一括倍率（obi_2.png＝高さ15cm基準）</span>
                   <span className="font-mono">{kimonoGlobalScale}%</span>
                 </div>
                 <input
                   type="range"
-                  min="20"
+                  min="10"
                   max="150"
                   step="1"
                   value={kimonoGlobalScale}
@@ -947,7 +947,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                         <span className="font-mono font-bold text-zinc-900">{layer.scale}%</span>
                       </div>
                       <input
-                        type="range" min="20" max="150" step="1"
+                        type="range" min="10" max="150" step="1"
                         value={layer.scale}
                         onChange={(e) => handleOffsetChange(idx, 'scale', Number(e.target.value))}
                         className="w-full accent-zinc-900 cursor-pointer h-1 bg-zinc-300 rounded"
@@ -957,11 +957,11 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 </div>
               ))}
 
-              {/* 着物専用：帯（obi_2.png）の柄あわせ調整 */}
+              {/* 着物専用：帯（obi_2.png：高さ15cm基準）の柄あわせ調整 */}
               {itemType === 'kimono' && (
                 <div className="p-3 bg-indigo-50/70 border border-indigo-300 rounded shadow-sm">
                   <div className="flex justify-between items-center mb-2 pb-1 border-b border-indigo-200">
-                    <span className="text-[11px] font-black text-indigo-950">帯（前腹 / 幅 約16cm）</span>
+                    <span className="text-[11px] font-black text-indigo-950">帯（前腹 / 実寸高さ 15cm）</span>
                     <span className="font-mono text-indigo-400 text-[9px]">obi_2.png</span>
                   </div>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -1007,7 +1007,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                         <span className="font-mono font-bold text-indigo-950">{kimonoObiOffset.scale}%</span>
                       </div>
                       <input
-                        type="range" min="20" max="150" step="1"
+                        type="range" min="10" max="150" step="1"
                         value={kimonoObiOffset.scale}
                         onChange={(e) => setKimonoObiOffset((prev) => ({ ...prev, scale: Number(e.target.value) }))}
                         className="w-full accent-indigo-700 cursor-pointer h-1 bg-indigo-200 rounded"
