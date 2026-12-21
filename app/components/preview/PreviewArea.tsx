@@ -61,7 +61,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
 
   // ★ 着物の帯の表示モード（無地 / 現在の図案 / アップロード画像）
   const [useCurrentPatternForObi, setUseCurrentPatternForObi] = useState<boolean>(false);
-  // 親から帯アップロード関数が渡っていない場合でも単独で動くフォールバック
   const [localObiUrl, setLocalObiUrl] = useState<string | null>(null);
 
   const effectiveCustomObiUrl = customObiUrl || localObiUrl;
@@ -93,39 +92,53 @@ export default function PreviewArea(props: PreviewAreaProps) {
     y: 50,
   });
 
-  // ★ 着物全パーツの一括倍率コントロール用（確定値：92%）
+  // ★ アイテム別・全パーツ一括倍率コントロール用
+  const [hanhabaGlobalScale, setHanhabaGlobalScale] = useState<number>(100);
+  const [kyobukuroGlobalScale, setKyobukuroGlobalScale] = useState<number>(100);
   const [kimonoGlobalScale, setKimonoGlobalScale] = useState<number>(92);
 
   // ★ 1. 半幅帯パーツ定義（確定数値を初期値に完全焼き付け）
   const [hanhabaOffsets, setHanhabaOffsets] = useState([
-    { id: '01_a', name: 'Layer01_a（奥羽・右側）', file: 'hanhaba_Layer01_a.png', z: 10, rot: 1,   scale: 111, x: 69, y: 50 },
-    { id: '01_b', name: 'Layer01_b（奥羽・左下）', file: 'hanhaba_Layer01_b.png', z: 15, rot: 3,   scale: 100, x: 33, y: 50 },
-    { id: '02',   name: 'Layer02（奥羽・右）',     file: 'hanhaba_Layer02.png',   z: 20, rot: 5,   scale: 108, x: 63, y: 56 },
-    { id: '03',   name: 'Layer03（奥垂れ）',       file: 'hanhaba_Layer03.png',   z: 30, rot: 13,  scale: 100, x: 32, y: 40 },
-    { id: '04',   name: 'Layer04（手前羽・左）',   file: 'hanhaba_Layer04.png',   z: 40, rot: 3,   scale: 109, x: 59, y: 58 },
-    { id: '05',   name: 'Layer05（手前羽・右）',   file: 'hanhaba_Layer05.png',   z: 50, rot: -8,  scale: 100, x: 22, y: 35 },
-    { id: '06',   name: 'Layer06（手前垂れ・基準）',file: 'hanhaba_Layer06.png',   z: 60, rot: -93, scale: 107, x: 74, y: 43 },
+    { id: '01_a', name: 'Layer01_a（奥羽・右側 / 幅約16cm）', file: 'hanhaba_Layer01_a.png', z: 10, rot: 1,   scale: 111, x: 69, y: 50 },
+    { id: '01_b', name: 'Layer01_b（奥羽・左下 / 幅約16cm）', file: 'hanhaba_Layer01_b.png', z: 15, rot: 3,   scale: 100, x: 33, y: 50 },
+    { id: '02',   name: 'Layer02（奥羽・右 / 幅約16cm）',     file: 'hanhaba_Layer02.png',   z: 20, rot: 5,   scale: 108, x: 63, y: 56 },
+    { id: '03',   name: 'Layer03（奥垂れ / 幅約16cm）',       file: 'hanhaba_Layer03.png',   z: 30, rot: 13,  scale: 100, x: 32, y: 40 },
+    { id: '04',   name: 'Layer04（手前羽・左 / 幅約16cm）',   file: 'hanhaba_Layer04.png',   z: 40, rot: 3,   scale: 109, x: 59, y: 58 },
+    { id: '05',   name: 'Layer05（手前羽・右 / 幅約16cm）',   file: 'hanhaba_Layer05.png',   z: 50, rot: -8,  scale: 100, x: 22, y: 35 },
+    { id: '06',   name: 'Layer06（手前垂れ・基準 / 幅約16cm）', file: 'hanhaba_Layer06.png', z: 60, rot: -93, scale: 107, x: 74, y: 43 },
   ]);
 
   // ★ 2. 京袋帯パーツ定義（確定数値を初期値に反映）
   const [kyobukuroOffsets, setKyobukuroOffsets] = useState([
-    { id: 'hara',  name: '前腹（胴回り / 幅16cm）', file: 'kyoubukurohara.png', z: 30, rot: 90, scale: 85,  x: 50,   y: 50 },
-    { id: 'tare',  name: '垂れ先（幅31cm）',         file: 'kyoubukurotare.png', z: 40, rot: -1, scale: 100, x: 76.5, y: 47 },
-    { id: 'taiko', name: 'お太鼓（幅31cm）',         file: 'kyoubukurotakio.png', z: 50, rot: 1,  scale: 100, x: 75.5, y: 47 },
+    { id: 'hara',  name: '前腹（胴回り / 幅 約15.5cm）', file: 'kyoubukurohara.png',  z: 30, rot: 90, scale: 85,  x: 50,   y: 50 },
+    { id: 'tare',  name: '垂れ先（幅 約31cm）',           file: 'kyoubukurotare.png',  z: 40, rot: -1, scale: 100, x: 76.5, y: 47 },
+    { id: 'taiko', name: 'お太鼓（幅 約31cm）',           file: 'kyoubukurotakio.png', z: 50, rot: 1,  scale: 100, x: 75.5, y: 47 },
   ]);
 
   // ★ 3. 着物パーツ定義（居内さんの確定数値を初期値に完全焼き付け）
   const [kimonoOffsets, setKimonoOffsets] = useState([
-    { id: 'usiromigoro', name: '後ろ身頃（反物幅 約38cm）',     file: 'usiromigoro_75.png',   z: 2,  rot: -22, scale: 92, x: 50,   y: 50 },
-    { id: 'hidarisode2', name: '左袖・奥（袖幅 約34cm）',       file: 'hidarisode2_175.png',  z: 3,  rot: 76,  scale: 92, x: 49,   y: 50 },
-    { id: 'hidarisode',  name: '左袖・手前（袖幅 約34cm）',     file: 'hidarisode_150.png',   z: 4,  rot: 60,  scale: 92, x: 47.5, y: 50 },
-    { id: 'migisode',    name: '右袖（袖幅 約34cm）',           file: 'migisode_165.png',     z: 5,  rot: 75,  scale: 92, x: 46.5, y: 50 },
-    { id: 'maemigoro2',  name: '前身頃・下（反物幅 約38cm）',   file: 'maemigoro2_140.png',   z: 6,  rot: 75,  scale: 92, x: 46,   y: 50 },
-    { id: 'maemigoro',   name: '前身頃・上（反物幅 約38cm）',   file: 'maemigoro_105.png',    z: 7,  rot: 27,  scale: 92, x: 50,   y: 59 },
-    { id: 'maeokumi',    name: '前衽・おくみ（幅 約15cm）',     file: 'maeokumi_110.png',     z: 8,  rot: 20,  scale: 92, x: 50,   y: 50 },
-    { id: 'migieri',     name: '右衿（幅 約6cm）',              file: 'migieri_65.png',       z: 9,  rot: -25, scale: 92, x: 42.5, y: 50.5 },
-    { id: 'hidarieri',   name: '左衿（幅 約6cm）',              file: 'hidarieri_117.png',    z: 10, rot: 31,  scale: 92, x: 52,   y: 50 },
+    { id: 'usiromigoro', name: '後ろ身頃（反物幅 約38cm）',   file: 'usiromigoro_75.png',  z: 2,  rot: -22, scale: 92, x: 50,   y: 50 },
+    { id: 'hidarisode2', name: '左袖・奥（袖幅 約34cm）',     file: 'hidarisode2_175.png', z: 3,  rot: 76,  scale: 92, x: 49,   y: 50 },
+    { id: 'hidarisode',  name: '左袖・手前（袖幅 約34cm）',   file: 'hidarisode_150.png',  z: 4,  rot: 60,  scale: 92, x: 47.5, y: 50 },
+    { id: 'migisode',    name: '右袖（袖幅 約34cm）',         file: 'migisode_165.png',    z: 5,  rot: 75,  scale: 92, x: 46.5, y: 50 },
+    { id: 'maemigoro2',  name: '前身頃・下（反物幅 約38cm）', file: 'maemigoro2_140.png',  z: 6,  rot: 75,  scale: 92, x: 46,   y: 50 },
+    { id: 'maemigoro',   name: '前身頃・上（反物幅 約38cm）', file: 'maemigoro_105.png',   z: 7,  rot: 27,  scale: 92, x: 50,   y: 59 },
+    { id: 'maeokumi',    name: '前衽・おくみ（幅 約15cm）',   file: 'maeokumi_110.png',    z: 8,  rot: 20,  scale: 92, x: 50,   y: 50 },
+    { id: 'migieri',     name: '右衿（幅 約6cm）',            file: 'migieri_65.png',      z: 9,  rot: -25, scale: 92, x: 42.5, y: 50.5 },
+    { id: 'hidarieri',   name: '左衿（幅 約6cm）',            file: 'hidarieri_117.png',   z: 10, rot: 31,  scale: 92, x: 52,   y: 50 },
   ]);
+
+  // 半幅帯全パーツの一括倍率変更ハンドラ
+  const handleHanhabaGlobalScaleChange = (newScale: number) => {
+    setHanhabaGlobalScale(newScale);
+    setHanhabaOffsets((prev) => prev.map((part) => ({ ...part, scale: newScale })));
+  };
+
+  // 京袋帯全パーツの一括倍率変更ハンドラ
+  const handleKyobukuroGlobalScaleChange = (newScale: number) => {
+    setKyobukuroGlobalScale(newScale);
+    setKyobukuroOffsets((prev) => prev.map((part) => ({ ...part, scale: newScale })));
+  };
 
   // 着物全パーツの一括倍率変更ハンドラ
   const handleKimonoGlobalScaleChange = (newScale: number) => {
@@ -484,8 +497,23 @@ export default function PreviewArea(props: PreviewAreaProps) {
       ? kyobukuroOffsets
       : kimonoOffsets;
 
+  const currentGlobalScale = itemType === 'hanhaba'
+    ? hanhabaGlobalScale
+    : itemType === 'kyobukuro'
+      ? kyobukuroGlobalScale
+      : kimonoGlobalScale;
+
+  const handleCurrentGlobalScaleChange = (newScale: number) => {
+    if (itemType === 'hanhaba') {
+      handleHanhabaGlobalScaleChange(newScale);
+    } else if (itemType === 'kyobukuro') {
+      handleKyobukuroGlobalScaleChange(newScale);
+    } else if (itemType === 'kimono') {
+      handleKimonoGlobalScaleChange(newScale);
+    }
+  };
+
   return (
-    /* ★ 親カラム幅いっぱいに表示（lg:w-1/2 の二重縮小を解消し、スマホもMacも大きく表示） */
     <div ref={previewRef} className="w-full shrink-0 lg:sticky lg:top-8 z-30 flex flex-col gap-3">
       <div className="bg-white border border-zinc-300 shadow-xl overflow-hidden animate-fade-in">
 
@@ -553,7 +581,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
           </button>
         </div>
 
-        {/* 描画エリア（スマホ時は余白を詰めて画面幅いっぱい、PCもカラムいっぱいに表示） */}
+        {/* 描画エリア */}
         <div className="bg-[#e4e4e7] flex flex-col items-center justify-center p-1 sm:p-4 relative shadow-inner min-h-[300px]">
           {displayMode === 'mockup' && (
             <div className="w-full flex flex-col items-center animate-fade-in relative">
@@ -777,7 +805,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 </div>
               </div>
 
-              {/* マッピング画像保存ボタン ＆ 着物仮調整ショートカット */}
+              {/* マッピング画像保存ボタン ＆ 全アイテム共通 仮調整ショートカット */}
               <div className="mt-2.5 mb-1 flex flex-wrap items-center justify-center gap-2">
                 <button
                   type="button"
@@ -790,19 +818,17 @@ export default function PreviewArea(props: PreviewAreaProps) {
                   {mockupSubmitting ? '画像を作成中...' : '↓ マッピング画像を保存'}
                 </button>
 
-                {itemType === 'kimono' && (
-                  <button
-                    type="button"
-                    onClick={() => setShowTuningPanel(!showTuningPanel)}
-                    className={`px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider rounded-sm shadow-sm border transition-colors ${
-                      showTuningPanel
-                        ? 'bg-amber-600 text-white border-amber-700'
-                        : 'bg-white text-zinc-800 border-zinc-400 hover:bg-zinc-100'
-                    }`}
-                  >
-                    {showTuningPanel ? '✕ 仮調整を閉じる' : '🛠️ 角度・サイズ仮調整'}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowTuningPanel(!showTuningPanel)}
+                  className={`px-3 py-1.5 text-[10px] sm:text-xs font-bold tracking-wider rounded-sm shadow-sm border transition-colors ${
+                    showTuningPanel
+                      ? 'bg-amber-600 text-white border-amber-700'
+                      : 'bg-white text-zinc-800 border-zinc-400 hover:bg-zinc-100'
+                  }`}
+                >
+                  {showTuningPanel ? '✕ 仮調整を閉じる' : '🛠️ 角度・サイズ仮調整'}
+                </button>
               </div>
 
             </div>
@@ -881,28 +907,32 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 </span>
               </h4>
               <p className="text-[9px] text-zinc-500 leading-normal">
-                帯（obi_2.png＝実寸高さ15cm）を定規とし、20cm格子1マスが帯の高さの約1.33倍になるよう合わせます。お客様が操作されても注文データには影響しません。
+                {itemType === 'hanhaba' && '【実寸目安】半幅帯（仕上がり幅 約16〜17cm）：20cm格子1マスが帯幅より約2割大きくなるのが実寸一致です。'}
+                {itemType === 'kyobukuro' && '【実寸目安】京袋帯（お太鼓幅 約31cm / 前腹幅 約15.5cm）：20cm格子1マスがお太鼓幅の約2/3、前腹では帯幅より約3割大きくなるのが実寸一致です。'}
+                {itemType === 'kimono' && '【実寸目安】帯（obi_2.png＝実寸高さ15cm）を定規とし、20cm格子1マスが帯の高さの約1.33倍になるよう合わせます。'}
               </p>
             </div>
 
-            {/* 着物専用：全パーツ一括倍率スライダー */}
-            {itemType === 'kimono' && (
-              <div className="mb-3 p-3 bg-amber-50 border border-amber-300 rounded">
-                <div className="flex justify-between text-[10px] font-black text-amber-950 mb-1">
-                  <span>着物全パーツ一括倍率（全体サイズ感の基準）</span>
-                  <span className="font-mono">{kimonoGlobalScale}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="10"
-                  max="150"
-                  step="1"
-                  value={kimonoGlobalScale}
-                  onChange={(e) => handleKimonoGlobalScaleChange(Number(e.target.value))}
-                  className="w-full accent-amber-600 cursor-pointer h-1.5 bg-amber-200 rounded"
-                />
+            {/* 全アイテム対応：全パーツ一括倍率スライダー */}
+            <div className="mb-3 p-3 bg-amber-50 border border-amber-300 rounded">
+              <div className="flex justify-between text-[10px] font-black text-amber-950 mb-1">
+                <span>
+                  {itemType === 'hanhaba' && '半幅帯 全パーツ一括倍率（全体サイズ感の基準）'}
+                  {itemType === 'kyobukuro' && '京袋帯 全パーツ一括倍率（全体サイズ感の基準）'}
+                  {itemType === 'kimono' && '着物 全パーツ一括倍率（全体サイズ感の基準）'}
+                </span>
+                <span className="font-mono">{currentGlobalScale}%</span>
               </div>
-            )}
+              <input
+                type="range"
+                min="10"
+                max="150"
+                step="1"
+                value={currentGlobalScale}
+                onChange={(e) => handleCurrentGlobalScaleChange(Number(e.target.value))}
+                className="w-full accent-amber-600 cursor-pointer h-1.5 bg-amber-200 rounded"
+              />
+            </div>
 
             <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-zinc-300">
               {currentOffsets.map((layer, idx) => (
