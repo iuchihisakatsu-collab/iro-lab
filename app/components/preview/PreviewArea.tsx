@@ -10,8 +10,9 @@ export interface PreviewAreaProps {
   rotatedPatternUrl: string;
   serialNumber: string;
   itemType: 'hanhaba' | 'kyobukuro' | 'kimono' | 'scarf';
+  allowedItems?: ('hanhaba' | 'kyobukuro' | 'kimono' | 'scarf')[];
   displayMode: 'mockup' | 'trim' | 'data';
-  creationMode: 'ai' | 'geometric';
+  creationMode: 'ai' | 'geometric' | 'upload';
   bgSizeMm: number;
   geoBgColor: string;
   obiLiningColor: string;
@@ -59,7 +60,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
   const [isZoomModalOpen, setIsZoomModalOpen] = useState<boolean>(false);
   const [showTuningPanel, setShowTuningPanel] = useState<boolean>(false);
 
-  // ★ 着物の帯の表示モード（無地 / 現在の図案 / アップロード画像）
+  // ★ 着物の帯の表示モード（無地 / 現在の図案 / アップロード・連携画像）
   const [useCurrentPatternForObi, setUseCurrentPatternForObi] = useState<boolean>(false);
   const [localObiUrl, setLocalObiUrl] = useState<string | null>(null);
 
@@ -84,10 +85,10 @@ export default function PreviewArea(props: PreviewAreaProps) {
     setActiveFloatPalette(null);
   };
 
-  // ★ 着物の帯（obi_2.png）の柄あわせ調整パラメータ（確定値）
+  // ★ 着物の帯（obi_2.png）の柄あわせ調整パラメータ（胴に巻く向き90°・着物と等倍92%）
   const [kimonoObiOffset, setKimonoObiOffset] = useState({
-    rot: 0,
-    scale: 50,
+    rot: 90,
+    scale: 92,
     x: 50,
     y: 50,
   });
@@ -115,7 +116,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
     { id: 'taiko', name: 'お太鼓（幅 約31cm）',           file: 'kyoubukurotakio.png', z: 50, rot: 1,  scale: 100, x: 75.5, y: 47 },
   ]);
 
-  // ★ 3. 着物パーツ定義（居内さんの確定数値を初期値に完全焼き付け）
+  // ★ 3. 着物パーツ定義（確定数値を初期値に完全焼き付け）
   const [kimonoOffsets, setKimonoOffsets] = useState([
     { id: 'usiromigoro', name: '後ろ身頃（反物幅 約38cm）',   file: 'usiromigoro_75.png',  z: 2,  rot: -22, scale: 92, x: 50,   y: 50 },
     { id: 'hidarisode2', name: '左袖・奥（袖幅 約34cm）',     file: 'hidarisode2_175.png', z: 3,  rot: 76,  scale: 92, x: 49,   y: 50 },
@@ -128,25 +129,21 @@ export default function PreviewArea(props: PreviewAreaProps) {
     { id: 'hidarieri',   name: '左衿（幅 約6cm）',            file: 'hidarieri_117.png',   z: 10, rot: 31,  scale: 92, x: 52,   y: 50 },
   ]);
 
-  // 半幅帯全パーツの一括倍率変更ハンドラ
   const handleHanhabaGlobalScaleChange = (newScale: number) => {
     setHanhabaGlobalScale(newScale);
     setHanhabaOffsets((prev) => prev.map((part) => ({ ...part, scale: newScale })));
   };
 
-  // 京袋帯全パーツの一括倍率変更ハンドラ
   const handleKyobukuroGlobalScaleChange = (newScale: number) => {
     setKyobukuroGlobalScale(newScale);
     setKyobukuroOffsets((prev) => prev.map((part) => ({ ...part, scale: newScale })));
   };
 
-  // 着物全パーツの一括倍率変更ハンドラ
   const handleKimonoGlobalScaleChange = (newScale: number) => {
     setKimonoGlobalScale(newScale);
     setKimonoOffsets((prev) => prev.map((part) => ({ ...part, scale: newScale })));
   };
 
-  // アイテム別のスライダー変更ハンドラ
   const handleOffsetChange = (index: number, axis: 'x' | 'y' | 'rot' | 'scale', value: number) => {
     if (itemType === 'hanhaba') {
       setHanhabaOffsets((prev) => {
@@ -169,7 +166,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
     }
   };
 
-  // アイテム別の確定コードコピーハンドラ
   const handleCopyCode = () => {
     let code = '';
     if (itemType === 'hanhaba') {
@@ -193,10 +189,13 @@ export default function PreviewArea(props: PreviewAreaProps) {
 
   const effectivePatternUrl = creationMode === 'geometric' ? imageUrl : (rotatedPatternUrl || blobUrl || imageUrl);
 
-  // ★ 全アイテム共通・実寸ロック黄金比率（マスター400mm角基準：20cm格子＝正方形4つ）
+  // ★ マスター400mm角基準（帯連携画像・持ち込み画像用）
+  const master400Scale = 400 * UNIVERSAL_SCALE_FACTOR;
+
+  // ★ 現在の着物/帯図案の基準スケール（幾何学時は1リピートmm基準、画像時は400mm基準）
   const baseScale = creationMode === 'geometric'
     ? bgSizeMm * UNIVERSAL_SCALE_FACTOR
-    : 400 * UNIVERSAL_SCALE_FACTOR;
+    : master400Scale;
 
   const v = '32';
 
@@ -271,7 +270,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
     </div>
   );
 
-  // 京袋帯マッピングのレイヤー描画（スライダー連動）
+  // 京袋帯マッピングのレイヤー描画
   const renderKyobukuroLayers = () => (
     <div className="relative w-full h-full overflow-hidden">
       <div className="absolute inset-0 pointer-events-none" style={{ zIndex: 10 }}>
@@ -357,9 +356,11 @@ export default function PreviewArea(props: PreviewAreaProps) {
     </div>
   );
 
-  // 着物マッピングのレイヤー描画（スライダー連動 ＋ 帯柄対応）
+  // 着物マッピングのレイヤー描画
   const renderKimonoLayers = () => {
     const activeObiPatternUrl = effectiveCustomObiUrl || (useCurrentPatternForObi ? effectivePatternUrl : null);
+    // ★ 連携帯画像・アップロード帯画像は400mmマスター基準、着物の現在図案を使うときのみ着物のbaseScale基準
+    const obiBaseScale = effectiveCustomObiUrl ? master400Scale : baseScale;
 
     return (
       <div className="relative w-full h-full overflow-hidden">
@@ -437,7 +438,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
           <div className="w-full h-full" style={{ backgroundColor: kimonoObiageColor }} />
         </div>
 
-        {/* 帯レイヤー（obi_2.png：高さ15cm基準 / 無地・現在の図案・アップロード帯画像） */}
+        {/* 帯レイヤー（obi_2.png：400mmマスター基準・胴巻き90°） */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
@@ -461,7 +462,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 width: '150%',
                 height: '150%',
                 backgroundImage: `url(${activeObiPatternUrl})`,
-                backgroundSize: `${baseScale * (kimonoObiOffset.scale / 100)}% auto`,
+                backgroundSize: `${obiBaseScale * (kimonoObiOffset.scale / 100)}% auto`,
                 backgroundRepeat: 'repeat',
                 backgroundPosition: `${kimonoObiOffset.x}% ${kimonoObiOffset.y}%`,
                 transform: `rotate(${kimonoObiOffset.rot}deg)`,
@@ -517,7 +518,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
     <div ref={previewRef} className="w-full shrink-0 lg:sticky lg:top-8 z-30 flex flex-col gap-3">
       <div className="bg-white border border-zinc-300 shadow-xl overflow-hidden animate-fade-in">
 
-        {/* ★ 帯ページのときだけ「半幅帯 / 京袋帯」切替バーを表示（着物ページでは非表示） */}
+        {/* 帯ページのときだけ「半幅帯 / 京袋帯」切替バーを表示 */}
         {itemType !== 'kimono' && (
           <div className="px-3 py-2 bg-zinc-900 text-white flex items-center justify-between">
             <span className="text-[10px] font-bold text-zinc-400 tracking-wider">帯の仕立て：</span>
@@ -586,20 +587,17 @@ export default function PreviewArea(props: PreviewAreaProps) {
           {displayMode === 'mockup' && (
             <div className="w-full flex flex-col items-center animate-fade-in relative">
 
-              {/* ★ スマホ画面幅いっぱい / Macも最大640pxまで大きく表示 */}
               <div className="relative mx-auto drop-shadow-xl w-full max-w-[640px] aspect-square">
 
-                {/* 1. マッピング画像（背面に描画） */}
                 <div ref={previewContainerRef} className="w-full h-full relative overflow-hidden">
                   {itemType === 'hanhaba' && renderHanhabaLayers()}
                   {itemType === 'kyobukuro' && renderKyobukuroLayers()}
                   {itemType === 'kimono' && renderKimonoLayers()}
                 </div>
 
-                {/* 2. 最前面オーバーレイ層（z-[9999]） */}
+                {/* 最前面オーバーレイ層 */}
                 <div className="absolute inset-0 pointer-events-none z-[9999]">
 
-                  {/* 拡大ボタン（右上） */}
                   <button
                     type="button"
                     onClick={() => setIsZoomModalOpen(true)}
@@ -609,7 +607,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
                     <span>拡大</span>
                   </button>
 
-                  {/* コーディネート・裏地・パーツ個別指定ボタンバー（左上） */}
                   <div className="pointer-events-auto absolute top-2 left-2 flex flex-wrap gap-1 bg-white/95 backdrop-blur-md p-1 rounded-sm border border-zinc-400 shadow-2xl max-w-[calc(100%-84px)]">
                     {itemType === 'kimono' ? (
                       <>
@@ -643,7 +640,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                           }`}
                         >
                           <span className="w-2.5 h-2.5 rounded-full border border-zinc-400 shrink-0 inline-block" style={{ backgroundColor: kimonoObiColor }} />
-                          <span>帯{effectiveCustomObiUrl ? '(画像)' : useCurrentPatternForObi ? '(柄)' : ''}</span>
+                          <span>帯{effectiveCustomObiUrl ? '(連携/画像)' : useCurrentPatternForObi ? '(柄)' : ''}</span>
                         </button>
                       </>
                     ) : itemType === 'kyobukuro' ? (
@@ -852,7 +849,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
             </div>
           )}
 
-          {/* 反物・プリントデータ表示（40cm角：20cm格子＝正方形4つ基準） */}
+          {/* 反物・プリントデータ表示 */}
           {displayMode === 'data' && (
             <div className="flex flex-col items-center w-full animate-fade-in py-1">
               {itemType === 'hanhaba' ? (
@@ -887,7 +884,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
         </div>
       </div>
 
-      {/* ★★★ 【工房スタッフ専用】全アイテム連動 4軸調整ツール（最下部リンク） ★★★ */}
+      {/* ★★★ 【工房スタッフ専用】全アイテム連動 4軸調整ツール ★★★ */}
       <div className="mt-1 text-right">
         <button
           type="button"
@@ -913,7 +910,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
               </p>
             </div>
 
-            {/* 全アイテム対応：全パーツ一括倍率スライダー */}
             <div className="mb-3 p-3 bg-amber-50 border border-amber-300 rounded">
               <div className="flex justify-between text-[10px] font-black text-amber-950 mb-1">
                 <span>
@@ -943,7 +939,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
                   </div>
 
                   <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                    {/* X (横) */}
                     <div>
                       <div className="flex justify-between text-[9px] text-zinc-600 mb-1">
                         <span>X（横位置）</span>
@@ -957,7 +952,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       />
                     </div>
 
-                    {/* Y (縦) */}
                     <div>
                       <div className="flex justify-between text-[9px] text-zinc-600 mb-1">
                         <span>Y（縦位置）</span>
@@ -971,7 +965,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       />
                     </div>
 
-                    {/* 角度 (rot) */}
                     <div>
                       <div className="flex justify-between text-[9px] text-zinc-600 mb-1">
                         <span>角度（rot）</span>
@@ -985,7 +978,6 @@ export default function PreviewArea(props: PreviewAreaProps) {
                       />
                     </div>
 
-                    {/* スケール (scale) */}
                     <div>
                       <div className="flex justify-between text-[9px] text-zinc-600 mb-1">
                         <span>倍率（scale）</span>
@@ -1002,7 +994,7 @@ export default function PreviewArea(props: PreviewAreaProps) {
                 </div>
               ))}
 
-              {/* 着物専用：帯（obi_2.png：高さ15cm基準）の柄あわせ調整 */}
+              {/* 着物専用：帯（obi_2.png）の柄あわせ調整 */}
               {itemType === 'kimono' && (
                 <div className="p-3 bg-indigo-50/70 border border-indigo-300 rounded shadow-sm">
                   <div className="flex justify-between items-center mb-2 pb-1 border-b border-indigo-200">
