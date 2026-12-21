@@ -241,10 +241,15 @@ const COLOR_FAMILIES: Array<{ id: ColorFamily; label: string }> = [
   { id: 'mono', label: '無彩' },
 ];
 const ZONE_META: Array<{ id: ObiageZoneId; shortLabel: string; cm: number; partNote: string }> = [
-  { id: 'sideA', shortLabel: '端A', cm: OBIAGE_TRICOLOR_CM.sideA, partNote: '04 手前' },
-  { id: 'center', shortLabel: '中央', cm: OBIAGE_TRICOLOR_CM.center, partNote: '02・03・01裏' },
+  { id: 'sideA', shortLabel: '端A', cm: OBIAGE_TRICOLOR_CM.sideA, partNote: '04 手前・中央連動' },
+  { id: 'center', shortLabel: '中央', cm: OBIAGE_TRICOLOR_CM.center, partNote: '無地固定・端A連動' },
   { id: 'sideB', shortLabel: '端B', cm: OBIAGE_TRICOLOR_CM.sideB, partNote: '05 左端' },
 ];
+
+const END_PATTERN_POOL: SharedPatternType[] = [
+  'stripe', 'dot', 'grid', 'gingham', 'checker', 'houndstooth',
+];
+const OBIAGE_HOUNDSTOOTH_RANDOM_MM: number[] = [1.5, 2.0, 2.5, 3.0, 4.0, 4.5];
 
 const mkPat = (
   patternType: SharedPatternType,
@@ -258,18 +263,18 @@ const mkPat = (
 
 const DEFAULT_TRICOLOR_BLOCKS: TricolorBlocks = {
   sideA: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9),
-  center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#163b5c', 6, 8),
+  center: mkPat('plain', '#7ebea5', '#f3f3f2', 6, 8),
   sideB: mkPat('stripe', '#f3f3f2', '#b94047', 4, 6, 'horizontal'),
 };
 const DEFAULT_SINGLE_PATTERN: SharedPatternState = mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', OBIAGE_DEFAULT_HOUNDSTOOTH_MM, 8);
 
 const TRICOLOR_PRESETS: TricolorPreset[] = [
-  { id: 'mix-dot-stripe', label: '水玉×無地×縞', blocks: { sideA: { ...DEFAULT_TRICOLOR_BLOCKS.sideA }, center: { ...DEFAULT_TRICOLOR_BLOCKS.center }, sideB: { ...DEFAULT_TRICOLOR_BLOCKS.sideB } } },
-  { id: 'houndstooth-tri', label: '小千鳥×生成×臙脂', blocks: { sideA: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8), center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#17161a', 6, 8), sideB: mkPat('plain', '#b94047', '#f3f3f2', 6, 8) } },
-  { id: 'houndstooth-micro-tri', label: '微塵千鳥×白練×藍', blocks: { sideA: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8), center: mkPat('plain', '#f3f3f2', '#163b5c', 6, 8), sideB: mkPat('plain', '#163b5c', '#f3f3f2', 6, 8) } },
-  { id: 'classic-no3', label: '山吹×紅×漆黒', blocks: { sideA: mkPat('plain', '#e6b422', '#17161a', 8, 8), center: mkPat('plain', '#a22041', '#f3f3f2', 8, 8), sideB: mkPat('plain', '#17161a', '#f3f3f2', 8, 8) } },
-  { id: 'pastel-toki', label: '鴇×青磁×生成', blocks: { sideA: mkPat('plain', '#f4b3c2', '#f3f3f2', 6, 8), center: mkPat('plain', '#7ebea5', '#f3f3f2', 6, 8), sideB: mkPat('plain', '#f2eada', '#b94047', 6, 8) } },
-  { id: 'modern-ichimatsu', label: '紺×白練×市松', blocks: { sideA: mkPat('plain', '#223a70', '#f3f3f2', 8, 8), center: mkPat('plain', '#f3f3f2', '#17161a', 8, 8), sideB: mkPat('checker', OBIAGE_DEFAULT_END_HEX, '#17161a', 8, 8) } },
+  { id: 'mix-dot-stripe', label: '水玉×青磁×縞', blocks: { sideA: mkPat('dot', '#7ebea5', '#f3f3f2', 4, 9), center: mkPat('plain', '#7ebea5', '#f3f3f2', 6, 8), sideB: mkPat('stripe', '#f3f3f2', '#b94047', 4, 6, 'horizontal') } },
+  { id: 'houndstooth-tri', label: '小千鳥×生成×縞臙脂', blocks: { sideA: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8), center: mkPat('plain', OBIAGE_DEFAULT_END_HEX, '#17161a', 6, 8), sideB: mkPat('stripe', '#b94047', OBIAGE_DEFAULT_END_HEX, 3, 6, 'horizontal') } },
+  { id: 'houndstooth-micro-tri', label: '微塵千鳥×白練×水玉藍', blocks: { sideA: mkPat('houndstooth', '#f3f3f2', '#163b5c', 1.0, 8), center: mkPat('plain', '#f3f3f2', '#163b5c', 6, 8), sideB: mkPat('dot', '#163b5c', '#f3f3f2', 3.5, 8) } },
+  { id: 'classic-no3', label: '格子×山吹×市松漆黒', blocks: { sideA: mkPat('grid', '#e6b422', '#17161a', 2, 8), center: mkPat('plain', '#e6b422', '#17161a', 6, 8), sideB: mkPat('checker', '#17161a', OBIAGE_DEFAULT_END_HEX, 7, 8) } },
+  { id: 'pastel-toki', label: 'ギンガム×鴇×水玉青磁', blocks: { sideA: mkPat('gingham', '#f4b3c2', '#f3f3f2', 4, 6), center: mkPat('plain', '#f4b3c2', '#f3f3f2', 6, 8), sideB: mkPat('dot', '#7ebea5', '#f3f3f2', 3.5, 8) } },
+  { id: 'modern-ichimatsu', label: '市松×紺×縞白練', blocks: { sideA: mkPat('checker', '#223a70', '#f3f3f2', 6, 8), center: mkPat('plain', '#223a70', '#f3f3f2', 6, 8), sideB: mkPat('stripe', '#f3f3f2', '#223a70', 3, 5, 'horizontal') } },
 ];
 const SINGLE_PRESETS: SinglePreset[] = [
   { id: 's-houndstooth-small', label: '小千鳥（生成×漆黒）', pattern: mkPat('houndstooth', OBIAGE_DEFAULT_END_HEX, '#17161a', 4.5, 8) },
@@ -390,6 +395,133 @@ function pickRandomDistinctHexes(count: number): string[] {
     const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
   }
   return Array.from({ length: count }, (_, k) => copy[k % copy.length]);
+}
+
+function getHexLuminance(hex: string): number {
+  const h = hex.replace('#', '');
+  if (h.length !== 6) return 0.5;
+  const toLin = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  const r = toLin(parseInt(h.slice(0, 2), 16));
+  const g = toLin(parseInt(h.slice(2, 4), 16));
+  const b = toLin(parseInt(h.slice(4, 6), 16));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function getHexContrast(hexA: string, hexB: string): number {
+  const l1 = getHexLuminance(hexA);
+  const l2 = getHexLuminance(hexB);
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function pickOneRandom<T>(items: readonly T[], fallback: T): T {
+  if (items.length === 0) return fallback;
+  return items[randomInt(0, items.length - 1)];
+}
+
+function pickContrastColorFor(baseHex: string, excludeHexes: string[] = [], preferHex?: string): string {
+  const lowerExclude = new Set(excludeHexes.map((x) => x.toLowerCase()));
+  if (preferHex && !lowerExclude.has(preferHex.toLowerCase()) && getHexContrast(baseHex, preferHex) >= 2.2) {
+    return preferHex;
+  }
+  const allHexes = TRADITIONAL_COLORS.map((c) => c.hex);
+  const baseFamily = getColorFamily(baseHex);
+  const neutrals = [OBIAGE_DEFAULT_END_HEX, '#f3f3f2', '#17161a'];
+
+  const strongAll = allHexes.filter(
+    (hex) => !lowerExclude.has(hex.toLowerCase()) && getHexContrast(baseHex, hex) >= 2.6
+  );
+  const sameFamilyStrong = strongAll.filter((hex) => getColorFamily(hex) === baseFamily);
+  const neutralStrong = [...neutrals, ...strongAll.filter((h) => getColorFamily(h) === 'mono')].filter(
+    (hex) => !lowerExclude.has(hex.toLowerCase()) && getHexContrast(baseHex, hex) >= 2.6
+  );
+
+  const roll = Math.random();
+  if (roll < 0.35 && neutralStrong.length > 0) return pickOneRandom(neutralStrong, '#17161a');
+  if (roll < 0.65 && sameFamilyStrong.length > 0) return pickOneRandom(sameFamilyStrong, '#17161a');
+  if (strongAll.length > 0) return pickOneRandom(strongAll, '#17161a');
+
+  const relaxed = allHexes.filter(
+    (hex) => !lowerExclude.has(hex.toLowerCase()) && getHexContrast(baseHex, hex) >= 1.6
+  );
+  if (relaxed.length > 0) return pickOneRandom(relaxed, '#17161a');
+  return getHexLuminance(baseHex) > 0.45 ? '#17161a' : '#f3f3f2';
+}
+
+function pickHarmoniousPartnerBg(centerHex: string): string {
+  const allHexes = TRADITIONAL_COLORS.map((c) => c.hex);
+  const centerFamily = getColorFamily(centerHex);
+  const centerLum = getHexLuminance(centerHex);
+  const candidates = allHexes.filter((h) => h.toLowerCase() !== centerHex.toLowerCase());
+
+  const strategy = Math.random();
+  if (strategy < 0.4) {
+    // 明暗反転・引き締め
+    const opposite = candidates.filter((h) =>
+      centerLum > 0.45 ? getHexLuminance(h) < 0.22 : getHexLuminance(h) > 0.55
+    );
+    if (opposite.length > 0) return pickOneRandom(opposite, centerLum > 0.45 ? '#163b5c' : OBIAGE_DEFAULT_END_HEX);
+  } else if (strategy < 0.72) {
+    // 同系濃淡
+    const sameFamily = candidates.filter(
+      (h) => getColorFamily(h) === centerFamily && getHexContrast(centerHex, h) >= 1.4
+    );
+    if (sameFamily.length > 0) return pickOneRandom(sameFamily, '#163b5c');
+  } else {
+    // 差し色（別系統）
+    const accent = candidates.filter(
+      (h) => getColorFamily(h) !== centerFamily && getHexContrast(centerHex, h) >= 1.7
+    );
+    if (accent.length > 0) return pickOneRandom(accent, '#b94047');
+  }
+  return pickContrastColorFor(centerHex, [centerHex]);
+}
+
+function buildRandomEndPattern(
+  bgColor: string,
+  patternColor: string,
+  excludeType?: SharedPatternType
+): SharedPatternState {
+  const pool = excludeType ? END_PATTERN_POOL.filter((t) => t !== excludeType) : END_PATTERN_POOL;
+  const pt = pickOneRandom(pool, 'dot');
+  const dirs: StripeDirection[] = ['vertical', 'horizontal', 'diagonal'];
+  const primaryMm =
+    pt === 'dot' ? randomInt(3, 5)
+      : pt === 'houndstooth' ? pickOneRandom(OBIAGE_HOUNDSTOOTH_RANDOM_MM, 3.0)
+      : pt === 'checker' ? randomInt(4, 10)
+      : randomInt(2, 6);
+  const secondaryMm = pt === 'dot' ? randomInt(6, 10) : randomInt(4, 10);
+  return mkPat(
+    pt,
+    bgColor,
+    patternColor,
+    primaryMm,
+    secondaryMm,
+    pickOneRandom(dirs, 'horizontal'),
+    randomInt(0, 1) === 0 ? 'staggered' : 'grid'
+  );
+}
+
+function buildHarmoniousTricolorBlocks(fixedBaseHex?: string): TricolorBlocks {
+  const baseHex = fixedBaseHex || pickRandomDistinctHexes(1)[0];
+  const sideAPatColor = pickContrastColorFor(baseHex, [baseHex]);
+  const sideBBaseHex = pickHarmoniousPartnerBg(baseHex);
+  const sideBPatColor = pickContrastColorFor(
+    sideBBaseHex,
+    [sideBBaseHex],
+    Math.random() < 0.55 ? baseHex : undefined
+  );
+  const sideA = buildRandomEndPattern(baseHex, sideAPatColor);
+  const sideB = buildRandomEndPattern(sideBBaseHex, sideBPatColor, sideA.patternType);
+  return {
+    sideA,
+    center: createPlainSharedPattern(baseHex),
+    sideB,
+  };
 }
 
 function sanitizeSharedState(raw: unknown, fallback: SharedPatternState): SharedPatternState {
@@ -670,11 +802,40 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+function ensureSvgExplicitSize(dataUrl: string, size: number): string {
+  const prefix = 'data:image/svg+xml;charset=utf-8,';
+  if (!dataUrl.startsWith(prefix)) return dataUrl;
+  try {
+    const rawSvg = decodeURIComponent(dataUrl.slice(prefix.length));
+    const openTagMatch = rawSvg.match(/<svg\b[^>]*>/i);
+    if (!openTagMatch) return dataUrl;
+    const openTag = openTagMatch[0];
+    if (/\bwidth\s*=/i.test(openTag) && /\bheight\s*=/i.test(openTag)) return dataUrl;
+    const patchedTag = openTag.replace(
+      /<svg\b/i,
+      '<svg width="' + String(size) + '" height="' + String(size) + '"'
+    );
+    return prefix + encodeURIComponent(rawSvg.replace(openTag, patchedTag));
+  } catch {
+    return dataUrl;
+  }
+}
+
 async function createPatternTileMips(output: ObiagePatternOutput, baseSize: number): Promise<HTMLCanvasElement[]> {
-  const img = await loadImage(output.svgDataUrl);
+  const safeUrl = ensureSvgExplicitSize(output.svgDataUrl, baseSize);
+  const img = await loadImage(safeUrl);
+  if (typeof img.decode === 'function') {
+    try { await img.decode(); } catch {}
+  }
   const base = document.createElement('canvas'); base.width = baseSize; base.height = baseSize;
   const ctx = base.getContext('2d');
-  if (ctx) { ctx.fillStyle = output.bgColor; ctx.fillRect(0, 0, baseSize, baseSize); ctx.drawImage(img, 0, 0, baseSize, baseSize); }
+  if (ctx) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = output.bgColor;
+    ctx.fillRect(0, 0, baseSize, baseSize);
+    ctx.drawImage(img, 0, 0, baseSize, baseSize);
+  }
   const mips: HTMLCanvasElement[] = [base];
   let prev = base;
   while (prev.width >= 12) {
@@ -793,10 +954,10 @@ async function renderObiageFlatDiagramCanvas(params: {
           });
           svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(rotSvg);
         }
-        const tileImg = await loadImage(svgUrl);
         const tilePx = Math.max(8, Math.min(84, (output.tileSizeMm / 10) * pxPerCm * 1.6));
-        const off = document.createElement('canvas');
         const sz = Math.max(8, Math.round(tilePx));
+        const tileImg = await loadImage(ensureSvgExplicitSize(svgUrl, sz));
+        const off = document.createElement('canvas');
         off.width = sz;
         off.height = sz;
         const oCtx = off.getContext('2d');
@@ -889,8 +1050,8 @@ async function renderObiageFlatDiagramCanvas(params: {
       {
         x: barX + OBIAGE_TRICOLOR_CM.sideA * pxPerCm,
         w: OBIAGE_TRICOLOR_CM.center * pxPerCm,
-        label: '中央 ' + OBIAGE_TRICOLOR_CM.center + 'cm',
-        sub: outputs.center.patternLabel + '・' + formatColorShort(blocks.center.bgColor),
+        label: '中央 ' + OBIAGE_TRICOLOR_CM.center + 'cm（無地固定）',
+        sub: '無地（端A地色連動）・' + formatColorShort(blocks.center.bgColor),
       },
       {
         x: barX + (OBIAGE_TRICOLOR_CM.sideA + OBIAGE_TRICOLOR_CM.center) * pxPerCm,
@@ -1158,26 +1319,46 @@ function TricolorDiagramCard({
           <span className="text-[11px] font-medium tracking-[0.06em] text-neutral-900">展開図と結び方の見え方</span>
           <span className="font-mono text-[9.5px] tracking-[0.1em] text-neutral-400 tabular-nums">{OBIAGE_TRICOLOR_CM.sideA} : {OBIAGE_TRICOLOR_CM.center} : {OBIAGE_TRICOLOR_CM.sideB} cm</span>
         </div>
-        <button type="button" onClick={onRotate} className="font-mono text-[9.5px] border border-neutral-200 bg-neutral-50 hover:border-neutral-950 px-2 py-0.5 text-neutral-600 transition-colors">⇄ ROTATE</button>
+        <button type="button" onClick={onRotate} className="font-mono text-[9.5px] border border-neutral-200 bg-neutral-50 hover:border-neutral-950 px-2 py-0.5 text-neutral-600 transition-colors">⇄ 端を入替</button>
       </div>
       <div className="space-y-1.5">
         <div className="flex justify-between font-mono text-[9px] text-neutral-400">
           <span>FLAT / 約{OBIAGE_TOTAL_LENGTH_CM} × {OBIAGE_WIDTH_CM} cm</span>
-          <span>タップで面切替</span>
+          <span>両端をタップで柄・色編集</span>
         </div>
         <div className="grid w-full h-10 border border-neutral-300 overflow-hidden bg-white" style={flatGrid}>
-          {ZONE_META.map((z, i) => (
-            <button key={z.id} type="button" onClick={() => onSelectZone(z.id)} style={buildHorizontalStripStyle(blocks[z.id], outputs[z.id], 0.78)} className={'relative h-full w-full' + (i > 0 ? ' border-l border-neutral-900/20' : '') + (activeZone === z.id ? ' ring-2 ring-inset ring-neutral-950 z-10' : ' opacity-90 hover:opacity-100')}>
-              <span className="sr-only">{z.shortLabel}</span>
-            </button>
-          ))}
+          {ZONE_META.map((z, i) => {
+            const isLockedCenter = z.id === 'center';
+            return (
+              <button
+                key={z.id}
+                type="button"
+                onClick={() => onSelectZone(z.id)}
+                style={buildHorizontalStripStyle(blocks[z.id], outputs[z.id], 0.78)}
+                title={isLockedCenter ? '中央は無地固定（タップで端Aの地色を編集）' : z.shortLabel + 'を編集'}
+                className={'relative h-full w-full' + (i > 0 ? ' border-l border-neutral-900/20' : '') + (!isLockedCenter && activeZone === z.id ? ' ring-2 ring-inset ring-neutral-950 z-10' : ' opacity-90 hover:opacity-100')}
+              >
+                {isLockedCenter && (
+                  <span className="inline-block bg-white/85 px-1.5 py-0.5 text-[8.5px] font-medium text-neutral-700 border border-neutral-300/80">
+                    無地固定
+                  </span>
+                )}
+                <span className="sr-only">{z.shortLabel}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="grid w-full text-center" style={flatGrid}>
-          {ZONE_META.map((z) => (
-            <button key={z.id} type="button" onClick={() => onSelectZone(z.id)} className={'pt-0.5 text-[10px] ' + (activeZone === z.id ? 'font-semibold text-neutral-950' : 'text-neutral-500 hover:text-neutral-900')}>
-              {z.shortLabel}<span className="ml-1 font-mono text-[8.5px] text-neutral-400 tabular-nums">{z.cm}cm</span>
-            </button>
-          ))}
+          {ZONE_META.map((z) => {
+            const isLockedCenter = z.id === 'center';
+            return (
+              <button key={z.id} type="button" onClick={() => onSelectZone(z.id)} className={'pt-0.5 text-[10px] ' + (!isLockedCenter && activeZone === z.id ? 'font-semibold text-neutral-950' : 'text-neutral-500 hover:text-neutral-900')}>
+                {z.shortLabel}
+                <span className="ml-1 font-mono text-[8.5px] text-neutral-400 tabular-nums">{z.cm}cm</span>
+                {isLockedCenter && <span className="ml-1 text-[8.5px] text-neutral-400">無地固定</span>}
+              </button>
+            );
+          })}
         </div>
       </div>
       <div className="border-t border-neutral-200 pt-3 space-y-2">
@@ -1461,7 +1642,7 @@ function SpecimenColorGrid({
 
 export default function ObiagePage() {
   const [mode, setMode] = useState<ObiageMode>('tricolor');
-  const [activeZone, setActiveZone] = useState<ObiageZoneId>('center');
+  const [activeZone, setActiveZone] = useState<ObiageZoneId>('sideA');
   const [mobileTab, setMobileTab] = useState<MobileTabId>('pattern');
   const [mobilePreviewMode, setMobilePreviewMode] = useState<'auto' | 'large'>('auto');
   const [mobileCompactPreview, setMobileCompactPreview] = useState<boolean>(false);
@@ -1598,15 +1779,34 @@ export default function ObiagePage() {
         if (shared && shared.sourceItem !== 'obiage') {
           const clean = sanitizeSharedState(shared, DEFAULT_SINGLE_PATTERN);
           setMode('tricolor');
-          setActiveZone('center');
-          setTricolorBlocks({
-            sideA: createPlainSharedPattern(OBIAGE_DEFAULT_END_HEX),
-            center: clean,
-            sideB: createPlainSharedPattern(OBIAGE_DEFAULT_END_HEX),
-          });
-          setSinglePattern(clean);
-          setSyncNotice('他アイテムの柄を中央に引き継ぎました（両端は生成り）');
+          setActiveZone('sideA');
+          if (clean.patternType === 'plain') {
+            setTricolorBlocks(buildHarmoniousTricolorBlocks(clean.bgColor));
+            setSinglePattern(clean);
+            setSyncNotice('他アイテムの色を中央に引き継ぎ、両端に柄を入れました（中央は無地固定）');
+          } else {
+            const sideBBaseHex = pickHarmoniousPartnerBg(clean.bgColor);
+            const sideBPatColor = pickContrastColorFor(
+              sideBBaseHex,
+              [sideBBaseHex],
+              Math.random() < 0.55 ? clean.bgColor : undefined
+            );
+            setTricolorBlocks({
+              sideA: clean,
+              center: createPlainSharedPattern(clean.bgColor),
+              sideB: buildRandomEndPattern(sideBBaseHex, sideBPatColor, clean.patternType),
+            });
+            setSinglePattern(clean);
+            setSyncNotice('他アイテムの柄を端Aに引き継ぎました（中央は無地固定・端A地色連動）');
+          }
+          return clearAllTimers;
         }
+      }
+
+      if (!printFlag) {
+        setMode('tricolor');
+        setActiveZone('sideA');
+        setTricolorBlocks(buildHarmoniousTricolorBlocks());
       }
     }
     return clearAllTimers;
@@ -1749,7 +1949,7 @@ export default function ObiagePage() {
           '販売価格: ' + obiageSpec.priceTaxIncluded,
           sizeLine, stampLine,
           '【端A（' + OBIAGE_TRICOLOR_CM.sideA + 'cm）】\n' + tricolorOutputs.sideA.specSummary,
-          '【中央（' + OBIAGE_TRICOLOR_CM.center + 'cm）】\n' + tricolorOutputs.center.specSummary,
+          '【中央（' + OBIAGE_TRICOLOR_CM.center + 'cm・無地固定 / 端A地色連動）】\n' + tricolorOutputs.center.specSummary,
           '【端B（' + OBIAGE_TRICOLOR_CM.sideB + 'cm）】\n' + tricolorOutputs.sideB.specSummary,
           backLine,
         ]
@@ -1767,7 +1967,18 @@ export default function ObiagePage() {
     if (mode === 'single') {
       setSinglePattern((prev) => { const next = updater(prev); publishShared(next); return next; });
     } else {
-      setTricolorBlocks((prev) => { const nextZone = updater(prev[activeZone]); publishShared(nextZone); return { ...prev, [activeZone]: nextZone }; });
+      const targetZone: 'sideA' | 'sideB' = activeZone === 'sideB' ? 'sideB' : 'sideA';
+      setTricolorBlocks((prev) => {
+        const nextZone = updater(prev[targetZone]);
+        const centerHex = targetZone === 'sideA' ? nextZone.bgColor : prev.sideA.bgColor;
+        const next: TricolorBlocks = {
+          ...prev,
+          [targetZone]: nextZone,
+          center: createPlainSharedPattern(centerHex),
+        };
+        publishShared(nextZone);
+        return next;
+      });
     }
   };
 
@@ -1778,35 +1989,48 @@ export default function ObiagePage() {
 
   const handleRotateBlocks = () => {
     setSyncNotice(null);
-    setTricolorBlocks((p) => ({ sideA: p.sideB, center: p.sideA, sideB: p.center }));
-    setSubmitResult(null);
-  };
-  const handleShuffleColors = () => {
-    const h = pickRandomDistinctHexes(6);
-    setSyncNotice(null);
     setTricolorBlocks((p) => {
-      const next = {
-        sideA: { ...p.sideA, bgColor: h[0], patternColor: h[1] },
-        center: { ...p.center, bgColor: h[2], patternColor: h[3] },
-        sideB: { ...p.sideB, bgColor: h[4], patternColor: h[5] },
+      const nextSideA = p.sideB;
+      const nextSideB = p.sideA;
+      const next: TricolorBlocks = {
+        sideA: nextSideA,
+        center: createPlainSharedPattern(nextSideA.bgColor),
+        sideB: nextSideB,
       };
-      publishShared(next[activeZone]);
+      publishShared(next[activeZone === 'sideB' ? 'sideB' : 'sideA']);
       return next;
     });
     setSubmitResult(null);
   };
+
+  const handleShuffleColors = () => {
+    const baseHex = pickRandomDistinctHexes(1)[0];
+    const sideAPatColor = pickContrastColorFor(baseHex, [baseHex]);
+    const sideBBaseHex = pickHarmoniousPartnerBg(baseHex);
+    const sideBPatColor = pickContrastColorFor(
+      sideBBaseHex,
+      [sideBBaseHex],
+      Math.random() < 0.55 ? baseHex : undefined
+    );
+    setSyncNotice(null);
+    setTricolorBlocks((p) => {
+      const next: TricolorBlocks = {
+        sideA: { ...p.sideA, bgColor: baseHex, patternColor: sideAPatColor },
+        center: createPlainSharedPattern(baseHex),
+        sideB: { ...p.sideB, bgColor: sideBBaseHex, patternColor: sideBPatColor },
+      };
+      publishShared(next[activeZone === 'sideB' ? 'sideB' : 'sideA']);
+      return next;
+    });
+    setSubmitResult(null);
+  };
+
   const handleShuffleAll = () => {
-    const pool: SharedPatternType[] = ['plain', 'stripe', 'dot', 'grid', 'gingham', 'checker', 'houndstooth'];
-    const houndPool = [1.0, 1.8, 3.0, 4.5, 6.0, 10];
-    const dirs: StripeDirection[] = ['vertical', 'horizontal', 'diagonal'];
-    const h = pickRandomDistinctHexes(6);
-    const mk = (bg: string, pat: string): SharedPatternState => {
-      const pt = pool[randomInt(0, pool.length - 1)];
-      const mm = pt === 'dot' ? randomInt(3, 6) : pt === 'houndstooth' ? houndPool[randomInt(0, houndPool.length - 1)] : pt === 'checker' ? randomInt(4, 12) : randomInt(3, 10);
-      return mkPat(pt, bg, pat, mm, randomInt(4, 12), dirs[randomInt(0, 2)], randomInt(0, 1) === 0 ? 'staggered' : 'grid');
-    };
-    const next = { sideA: mk(h[0], h[1]), center: mk(h[2], h[3]), sideB: mk(h[4], h[5]) };
-    setSyncNotice(null); setTricolorBlocks(next); publishShared(next[activeZone]); setSubmitResult(null);
+    const next = buildHarmoniousTricolorBlocks();
+    setSyncNotice(null);
+    setTricolorBlocks(next);
+    publishShared(next[activeZone === 'sideB' ? 'sideB' : 'sideA']);
+    setSubmitResult(null);
   };
 
   const handleUpdateStageView = useCallback((patch: Partial<ObiageStageView>) => {
@@ -1951,7 +2175,7 @@ export default function ObiagePage() {
       const specLines: ConfirmSheetSpecLine[] = mode === 'tricolor'
         ? [
             { label: '端A (40cm)', value: tricolorOutputs.sideA.patternLabel + ' / 地:' + formatColorShort(tricolorBlocks.sideA.bgColor) + (tricolorBlocks.sideA.patternType !== 'plain' ? '・柄:' + formatColorShort(tricolorBlocks.sideA.patternColor) : '') },
-            { label: '中央 (100cm)', value: tricolorOutputs.center.patternLabel + ' / 地:' + formatColorShort(tricolorBlocks.center.bgColor) + (tricolorBlocks.center.patternType !== 'plain' ? '・柄:' + formatColorShort(tricolorBlocks.center.patternColor) : '') },
+            { label: '中央 (100cm)', value: '無地固定（端A地色連動） / 色:' + formatColorShort(tricolorBlocks.center.bgColor) },
             { label: '端B (40cm)', value: tricolorOutputs.sideB.patternLabel + ' / 地:' + formatColorShort(tricolorBlocks.sideB.bgColor) + (tricolorBlocks.sideB.patternType !== 'plain' ? '・柄:' + formatColorShort(tricolorBlocks.sideB.patternColor) : '') },
             { label: '裏面 (01)', value: '白生地 ' + BACK_FABRIC_BASE_HEX + ' ＋ 裏透け ' + Math.round(backBleedPct) + '%' },
             { label: '配送方法', value: 'クリックポスト（第1回送料無料・代引き不可）' },
@@ -2008,7 +2232,7 @@ export default function ObiagePage() {
         details: mode === 'tricolor'
           ? {
               '端A（40cm）': tricolorOutputs.sideA.patternLabel + ' / ' + formatColorShort(tricolorBlocks.sideA.bgColor),
-              '中央（100cm）': tricolorOutputs.center.patternLabel + ' / ' + formatColorShort(tricolorBlocks.center.bgColor),
+              '中央（100cm）': '無地固定（端A地色連動） / ' + formatColorShort(tricolorBlocks.center.bgColor),
               '端B（40cm）': tricolorOutputs.sideB.patternLabel + ' / ' + formatColorShort(tricolorBlocks.sideB.bgColor),
               '裏面表現': '白生地 ' + BACK_FABRIC_BASE_HEX + '＋裏透け' + Math.round(backBleedPct) + '%',
               '配送': 'クリックポスト（第1回予約分送料無料・代引き不可）',
@@ -2047,6 +2271,12 @@ export default function ObiagePage() {
   };
 
   const handleSelectZone = (z: ObiageZoneId) => {
+    if (z === 'center') {
+      setActiveZone('sideA');
+      setOpenPaletteFor('bg');
+      setDesktopPaletteOpen(true);
+      return;
+    }
     setActiveZone(z);
     if (openPaletteFor === 'pattern' && tricolorBlocks[z].patternType === 'plain') setOpenPaletteFor('bg');
   };
@@ -2058,9 +2288,10 @@ export default function ObiagePage() {
     blurTimerRef.current = window.setTimeout(() => setMobileCompactPreview(false), 180);
   };
 
-  const activeEditorState = mode === 'single' ? singlePattern : tricolorBlocks[activeZone];
-  const activeEditorOutput = mode === 'single' ? singleOutput : tricolorOutputs[activeZone];
-  const activeZoneInfo = ZONE_META.find((z) => z.id === activeZone) ?? ZONE_META[1];
+  const editableZone: 'sideA' | 'sideB' = activeZone === 'sideB' ? 'sideB' : 'sideA';
+  const activeEditorState = mode === 'single' ? singlePattern : tricolorBlocks[editableZone];
+  const activeEditorOutput = mode === 'single' ? singleOutput : tricolorOutputs[editableZone];
+  const activeZoneInfo = ZONE_META.find((z) => z.id === editableZone) ?? ZONE_META[0];
   const effectivePaletteTarget: 'bg' | 'pattern' = activeEditorState.patternType === 'plain' ? 'bg' : openPaletteFor;
 
   const isAdjustOpen = debugAllowed && showAdjustPanel;
@@ -2165,7 +2396,7 @@ export default function ObiagePage() {
         </div>
         <div className="flex flex-wrap gap-1.5">
           {mode === 'tricolor' ? TRICOLOR_PRESETS.map((pr) => (
-            <button key={pr.id} type="button" onClick={() => { setMode('tricolor'); setTricolorBlocks({ sideA: { ...pr.blocks.sideA }, center: { ...pr.blocks.center }, sideB: { ...pr.blocks.sideB } }); setSyncNotice(null); setSubmitResult(null); publishShared(pr.blocks[activeZone]); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
+            <button key={pr.id} type="button" onClick={() => { setMode('tricolor'); setTricolorBlocks({ sideA: { ...pr.blocks.sideA }, center: { ...pr.blocks.center }, sideB: { ...pr.blocks.sideB } }); setSyncNotice(null); setSubmitResult(null); publishShared(pr.blocks[editableZone]); }} className="flex items-center gap-1.5 border border-neutral-200 bg-white px-2.5 py-1 text-[10.5px] text-neutral-700 hover:border-neutral-950">
               <span className="flex shrink-0 border border-black/15">
                 <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.blocks.sideA.bgColor }} />
                 <span className="h-2.5 w-2.5" style={{ backgroundColor: pr.blocks.center.bgColor }} />
@@ -2192,7 +2423,7 @@ export default function ObiagePage() {
       <div className="flex flex-wrap justify-between items-center gap-2">
         <span className="text-[11px] font-medium tracking-[0.06em] text-neutral-900">編集する面（40 : 100 : 40）</span>
         <div className="flex gap-1">
-          <button type="button" onClick={handleRotateBlocks} className="font-mono text-[9.5px] border border-neutral-200 bg-white px-2 py-0.5 text-neutral-700 hover:border-neutral-950">⇄ ROTATE</button>
+          <button type="button" onClick={handleRotateBlocks} className="font-mono text-[9.5px] border border-neutral-200 bg-white px-2 py-0.5 text-neutral-700 hover:border-neutral-950">⇄ 端を入替</button>
           <button type="button" onClick={handleShuffleColors} className="font-mono text-[9.5px] border border-neutral-200 bg-white px-2 py-0.5 text-neutral-700 hover:border-neutral-950">色のみ</button>
           <button type="button" onClick={handleShuffleAll} className="font-mono text-[9.5px] border border-neutral-950 bg-neutral-950 px-2 py-0.5 text-white">SHUFFLE</button>
         </div>
@@ -2201,12 +2432,37 @@ export default function ObiagePage() {
         {ZONE_META.map((z) => {
           const st = tricolorBlocks[z.id];
           const out = tricolorOutputs[z.id];
+          const isCenterLocked = z.id === 'center';
+          const isSelected = !isCenterLocked && editableZone === z.id;
           return (
-            <button key={z.id} type="button" onClick={() => handleSelectZone(z.id)} className={'flex flex-col border text-left overflow-hidden ' + (activeZone === z.id ? 'border-neutral-950 ring-1 ring-neutral-950' : 'border-neutral-200 hover:border-neutral-400')}>
+            <button
+              key={z.id}
+              type="button"
+              onClick={() => handleSelectZone(z.id)}
+              className={
+                'flex flex-col border text-left overflow-hidden transition-colors ' +
+                (isSelected
+                  ? 'border-neutral-950 ring-1 ring-neutral-950'
+                  : isCenterLocked
+                    ? 'border-dashed border-neutral-300 bg-neutral-50/70 hover:border-neutral-500'
+                    : 'border-neutral-200 hover:border-neutral-400')
+              }
+            >
               <div className="h-6 w-full border-b border-neutral-200/80" style={buildHorizontalStripStyle(st, out, 0.55)} />
-              <div className="px-2 py-1 bg-white">
-                <div className="flex justify-between items-baseline"><span className="text-[10px] font-medium">{z.shortLabel}</span><span className="font-mono text-[8.5px] text-neutral-400">{z.cm}cm</span></div>
-                <div className="text-[8.5px] text-neutral-500 truncate">{out.patternLabel}・{formatColorShort(st.bgColor)}</div>
+              <div className={'px-2 py-1 ' + (isCenterLocked ? 'bg-neutral-50' : 'bg-white')}>
+                <div className="flex justify-between items-center gap-1">
+                  <span className="text-[10px] font-medium text-neutral-900">{z.shortLabel}</span>
+                  {isCenterLocked ? (
+                    <span className="shrink-0 bg-neutral-200/80 px-1 py-px text-[8px] leading-none text-neutral-600">無地固定</span>
+                  ) : (
+                    <span className="shrink-0 bg-neutral-950/5 border border-neutral-300/80 px-1 py-px text-[8px] leading-none text-neutral-700">柄変更可</span>
+                  )}
+                </div>
+                <div className="text-[8.5px] text-neutral-500 truncate mt-0.5">
+                  {isCenterLocked
+                    ? '端A地色に連動'
+                    : (z.id === 'sideA' ? '中央連動・' : '') + out.patternLabel + '・' + formatColorShort(st.bgColor)}
+                </div>
               </div>
             </button>
           );
@@ -2217,9 +2473,16 @@ export default function ObiagePage() {
 
   const renderPatternChoices = () => (
     <div className="space-y-2.5">
-      <div className="flex justify-between items-baseline">
-        <span className="text-[11px] font-medium text-neutral-900">{mode === 'tricolor' ? '【' + activeZoneInfo.shortLabel + '】柄を選ぶ' : '柄を選ぶ'}</span>
-        <span className="font-mono text-[9px] text-neutral-400">PATTERN</span>
+      <div className="space-y-1">
+        <div className="flex justify-between items-baseline">
+          <span className="text-[11px] font-medium text-neutral-900">{mode === 'tricolor' ? '【' + activeZoneInfo.shortLabel + '】柄を選ぶ（両端のみ変更可）' : '柄を選ぶ'}</span>
+          <span className="font-mono text-[9px] text-neutral-400">PATTERN</span>
+        </div>
+        {mode === 'tricolor' && (
+          <p className="text-[10px] text-neutral-500 leading-snug">
+            ※中央（100cm）は無地固定・端Aの地色に自動連動します。両端の柄と色を自由に組み合わせてください。
+          </p>
+        )}
       </div>
       <div className="grid grid-cols-4 gap-1">
         {PATTERN_OPTIONS.map((opt) => (
@@ -2319,7 +2582,13 @@ export default function ObiagePage() {
           )}
         </div>
         <div className={'grid gap-2 ' + (activeEditorState.patternType === 'plain' ? 'grid-cols-1' : 'grid-cols-2')}>
-          {swatchBtn('bg', activeEditorState.bgColor, activeEditorState.patternType === 'plain' ? 'BASE / 無地' : 'GROUND / 地色')}
+          {swatchBtn(
+            'bg',
+            activeEditorState.bgColor,
+            mode === 'tricolor' && editableZone === 'sideA'
+              ? (activeEditorState.patternType === 'plain' ? 'BASE / 端A・中央連動' : 'GROUND / 端A地色（中央連動）')
+              : (activeEditorState.patternType === 'plain' ? 'BASE / 無地' : 'GROUND / 地色')
+          )}
           {activeEditorState.patternType !== 'plain' && swatchBtn('pattern', activeEditorState.patternColor, 'MOTIF / 柄色')}
         </div>
         {isPaletteVisible && (
@@ -2355,7 +2624,7 @@ export default function ObiagePage() {
         </div>
         {currentBatchSchedule && <div className="text-[10px] text-neutral-600">{currentBatchSchedule}</div>}
         <div className="text-[9.5px] text-[#8b1e2a] font-medium">第1回予約分（〜2027年1月31日締切）：全国送料無料・クリックポスト発送（代引き不可）</div>
-        <div className="text-[9.5px] text-neutral-500">※受注生産のため、ご着用予定がお決まりの方は注文早めにお手続きください。</div>
+        <div className="text-[9.5px] text-neutral-500">※受注生産のため、ご着用予定がお決まりの方はお早めにお手続きください。</div>
       </div>
       <div>
         <label htmlFor={idPrefix + '-title'} className="block font-mono text-[9px] text-neutral-400 mb-1">NAME / この配色の名前（落款プレートにも印字・自由に変更可）</label>
@@ -2452,7 +2721,7 @@ export default function ObiagePage() {
 
   return (
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle={'イロラボ｜帯揚げ（40:100:40）× 伝統色' + String(TRADITIONAL_COLORS.length) + '色 × 幾何学7柄'} />
+      <LabHeader subtitle={'イロラボ｜帯揚げ（40:100:40）× 伝統色' + String(TRADITIONAL_COLORS.length) + '色 × 7柄（無地＋幾何学6種）'} />
 
       {/* 工場PC用プリント出力バー（?print=1） */}
       {isPrintMode && (
@@ -2567,7 +2836,7 @@ export default function ObiagePage() {
               <div className="flex items-center gap-1.5 min-w-0">
                 {mode === 'tricolor' ? (
                   <React.Fragment>
-                    <button type="button" onClick={handleRotateBlocks} className="shrink-0 font-mono text-[9.5px] border border-neutral-300 bg-white px-2 py-0.5 text-neutral-800 active:bg-neutral-100">⇄ 回す</button>
+                    <button type="button" onClick={handleRotateBlocks} className="shrink-0 font-mono text-[9.5px] border border-neutral-300 bg-white px-2 py-0.5 text-neutral-800 active:bg-neutral-100">⇄ 端を入替</button>
                     <button type="button" onClick={handleShuffleAll} className="shrink-0 font-mono text-[9.5px] border border-neutral-950 bg-neutral-950 px-2 py-0.5 text-white active:bg-neutral-800">SHUFFLE</button>
                   </React.Fragment>
                 ) : (
@@ -2596,7 +2865,7 @@ export default function ObiagePage() {
 
           {mode === 'tricolor' && !isAdjustOpen && (
             <div className="hidden lg:block">
-              <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={activeZone} onSelectZone={handleSelectZone} onRotate={handleRotateBlocks} />
+              <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={editableZone} onSelectZone={handleSelectZone} onRotate={handleRotateBlocks} />
             </div>
           )}
         </div>
@@ -2612,7 +2881,7 @@ export default function ObiagePage() {
               {mobileTab === 'preview' && (
                 <div className="space-y-4">
                   {renderModeAndPresets(true)}
-                  {mode === 'tricolor' && <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={activeZone} onSelectZone={(z) => { handleSelectZone(z); setMobileTab('pattern'); }} onRotate={handleRotateBlocks} compact />}
+                  {mode === 'tricolor' && <TricolorDiagramCard blocks={tricolorBlocks} outputs={tricolorOutputs} activeZone={editableZone} onSelectZone={(z) => { handleSelectZone(z); setMobileTab(z === 'center' ? 'color' : 'pattern'); }} onRotate={handleRotateBlocks} compact />}
                   <button type="button" onClick={() => setMobileTab('order')} className="w-full border border-neutral-200 bg-neutral-50 px-3 py-2 text-left text-[10.5px] flex items-center justify-between gap-2">
                     <span className="text-neutral-700">落款プレート刻印：<strong>{stampEnabled ? 'あり（' + stampThemeLabel + '・' + stampPosLabel + '）' : 'なし'}</strong></span>
                     <span className="text-neutral-500 underline shrink-0">確認・変更 →</span>
