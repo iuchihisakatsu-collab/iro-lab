@@ -147,11 +147,11 @@ function buildAllowedTsuboColors(offWhiteHex: string): AllowedPartColor[] | null
 const ENABLE_ADJUST_UI_BUTTON = false;
 const ADJUST_DRAFT_STORAGE_KEY = 'iro-lab:zori-adjust-draft:v2';
 
-// 画像全体の表示サイズ・位置（確定値）
+// 画像全体の表示サイズ・位置（全体が白背景にギリギリ収まる基準値）
 const INITIAL_STAGE_VIEW: ZoriStageView = {
-  zoom: 1.22,
-  offsetX: 0.6,
-  offsetY: -4.4,
+  zoom: 1.0,
+  offsetX: 0,
+  offsetY: 0,
 };
 
 // 縦長10×50cm原稿の「縦縞」を鼻緒の長手方向と一致させる確定設定
@@ -1777,12 +1777,12 @@ function ZoriFullAdjustPanel({
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-medium text-neutral-800">ZOOM / 全体の拡大率</span>
                 <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => onUpdateStageView({ zoom: Math.max(0.8, Math.round((stageView.zoom - 0.02) * 100) / 100) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">−</button>
+                  <button type="button" onClick={() => onUpdateStageView({ zoom: Math.max(0.6, Math.round((stageView.zoom - 0.02) * 100) / 100) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">−</button>
                   <span className="min-w-[52px] text-center font-mono text-[11.5px] font-semibold">{Math.round(stageView.zoom * 100)}%</span>
                   <button type="button" onClick={() => onUpdateStageView({ zoom: Math.min(1.8, Math.round((stageView.zoom + 0.02) * 100) / 100) })} className="h-6 w-6 border border-neutral-300 bg-white text-xs">＋</button>
                 </div>
               </div>
-              <input type="range" min="0.80" max="1.80" step="0.01" value={stageView.zoom} onChange={(e) => onUpdateStageView({ zoom: Number(e.target.value) })} className="lab-slider" />
+              <input type="range" min="0.60" max="1.80" step="0.01" value={stageView.zoom} onChange={(e) => onUpdateStageView({ zoom: Number(e.target.value) })} className="lab-slider" />
             </div>
             <div className="space-y-1">
               <div className="flex items-center justify-between">
@@ -2137,7 +2137,7 @@ export default function ZoriPage() {
             }
             if (parsed.stageView && typeof parsed.stageView.zoom === 'number') {
               setStageView({
-                zoom: Math.max(0.8, Math.min(1.8, parsed.stageView.zoom)),
+                zoom: Math.max(0.6, Math.min(1.8, parsed.stageView.zoom)),
                 offsetX: Math.max(-35, Math.min(35, parsed.stageView.offsetX ?? 0)),
                 offsetY: Math.max(-35, Math.min(35, parsed.stageView.offsetY ?? 0)),
               });
