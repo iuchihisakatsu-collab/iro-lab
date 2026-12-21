@@ -11,7 +11,8 @@ export type GeoPatternType =
   | 'dot'
   | 'grid'
   | 'gingham'
-  | 'checker';
+  | 'checker'
+  | 'houndstooth';
 
 export type StripeDirection = 'vertical' | 'horizontal' | 'diagonal';
 export type DotLayout = 'staggered' | 'grid';
@@ -64,6 +65,7 @@ const PATTERN_OPTIONS: Array<{ value: GeoPatternType; label: string }> = [
   { value: 'grid', label: '格子' },
   { value: 'gingham', label: 'ギンガム' },
   { value: 'checker', label: '市松' },
+  { value: 'houndstooth', label: '千鳥格子' },
 ];
 
 const PATTERN_LABELS: Record<GeoPatternType, string> = {
@@ -73,6 +75,7 @@ const PATTERN_LABELS: Record<GeoPatternType, string> = {
   grid: '格子',
   gingham: 'ギンガム',
   checker: '市松',
+  houndstooth: '千鳥格子',
 };
 
 const ITEM_ORDER_LABELS: Record<'hanhaba' | 'kyobukuro' | 'kimono', string> = {
@@ -190,6 +193,21 @@ function PatternGlyph({ type }: { type: GeoPatternType }) {
         <rect x="10" y="2" width="4" height="12" fillOpacity="0.35" />
         <rect x="2" y="2" width="12" height="4" fillOpacity="0.35" />
         <rect x="2" y="10" width="12" height="4" fillOpacity="0.35" />
+      </svg>
+    );
+  }
+  if (type === 'houndstooth') {
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <polygon points="2,2 11,2 8,5 8,8 5,8 2,11" />
+        <polygon points="14,2 14,5 11,8 8,8" />
+        <polygon points="8,8 8,11 5,14 2,14" />
       </svg>
     );
   }
@@ -371,7 +389,7 @@ export default function GeometricControlPanel({
         ? bgColorName
         : bgColorName + ' × ' + patternColorName;
     return (
-      '「色の実験室」で' +
+      '「イロラボ（色の実験室）」で' +
       ITEM_ORDER_LABELS[itemType] +
       'の柄を設計しました。\n作品名：『' +
       finalTitle +
@@ -379,7 +397,7 @@ export default function GeometricControlPanel({
       PATTERN_LABELS[geoPatternType] +
       '（' +
       colors +
-      '）\n#色の実験室 #ゴフクヤサン'
+      '）\n#イロラボ #色の実験室 #ゴフクヤサン'
     );
   };
 
@@ -601,11 +619,13 @@ export default function GeometricControlPanel({
             </div>
           )}
 
-          {geoPatternType === 'checker' && (
+          {(geoPatternType === 'checker' || geoPatternType === 'houndstooth') && (
             <div>
               <div className="flex justify-between items-baseline mb-2.5">
                 <span className="text-[11px] text-neutral-600">
-                  1マスの大きさ
+                  {geoPatternType === 'houndstooth'
+                    ? '千鳥の大きさ（基準幅）'
+                    : '1マスの大きさ'}
                 </span>
                 <span className="font-mono text-[12px] font-medium text-neutral-950 tabular-nums">
                   {lineWidth}
@@ -616,7 +636,7 @@ export default function GeometricControlPanel({
               </div>
               <input
                 type="range"
-                min="1"
+                min={geoPatternType === 'houndstooth' ? '2' : '1'}
                 max="200"
                 value={lineWidth}
                 onChange={(e) => setLineWidth(Number(e.target.value))}
