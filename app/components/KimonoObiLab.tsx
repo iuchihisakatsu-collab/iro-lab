@@ -63,6 +63,8 @@ const ITEM_LABELS: Record<KimonoObiItemType, string> = {
 const INITIAL_BG_COLOR = '#f6f5ec'; // 生成
 const INITIAL_PATTERN_COLOR = '#163b5c'; // 藍色
 const INITIAL_LINE_WIDTH = 20;
+const INITIAL_GINNEZU_COLOR = '#afafb0'; // 銀鼠（帯・半衿デフォルト）
+const SYNCED_OBI_STORAGE_KEY = 'iro_lab_synced_obi_v1';
 
 const INITIAL_CHECKER_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">' +
@@ -143,6 +145,27 @@ function stripFileExtension(fileName: string): string {
   return dotIndex > 0 ? fileName.slice(0, dotIndex) : fileName;
 }
 
+function saveSyncedObiToStorage(dataOrUrl: string): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (!dataOrUrl) return;
+    // localStorage容量圧迫を防ぐため、極端に大きいDataURLは避ける
+    if (dataOrUrl.startsWith('data:') && dataOrUrl.length > 1800000) return;
+    window.localStorage.setItem(SYNCED_OBI_STORAGE_KEY, dataOrUrl);
+  } catch {
+    // プライベートブラウズ等で失敗しても本体動作は継続
+  }
+}
+
+function loadSyncedObiFromStorage(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    return window.localStorage.getItem(SYNCED_OBI_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
 async function rotateImage90Degrees(imageUrl: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -212,13 +235,17 @@ function KimonoObiLabContent({
     useState<GeoPaletteTarget>(null);
   const [bgSizeMm, setBgSizeMm] = useState<number>(INITIAL_LINE_WIDTH * 2);
 
-  // プレビュー・裏地・八掛・コーディネート色
+  // プレビュー・裏地・八掛・コーディネート色（半衿・帯のデフォルトは銀鼠）
   const [obiLiningColor, setObiLiningColor] = useState<string>('#dcdddd');
   const [kimonoHakkakeColor, setKimonoHakkakeColor] =
     useState<string>('#dcdddd');
-  const [kimonoHaneriColor, setKimonoHaneriColor] = useState<string>('#ffffff');
+  const [kimonoHaneriColor, setKimonoHaneriColor] = useState<string>(
+    INITIAL_GINNEZU_COLOR
+  );
   const [kimonoObiageColor, setKimonoObiageColor] = useState<string>('#c82a36');
-  const [kimonoObiColor, setKimonoObiColor] = useState<string>('#1a1a1a');
+  const [kimonoObiColor, setKimonoObiColor] = useState<string>(
+    INITIAL_GINNEZU_COLOR
+  );
   const [customObiUrl, setCustomObiUrl] = useState<string | null>(null);
   const [customHaraUrl, setCustomHaraUrl] = useState<string | null>(null);
 
@@ -242,6 +269,7 @@ function KimonoObiLabContent({
   const previewRef = useRef<HTMLDivElement>(null);
   const previewContainerRef = useRef<HTMLDivElement>(null);
   const prevUrlItemRef = useRef<KimonoObiItemType>(initialItem);
+  const hasInitializedObiSyncRef = useRef<boolean>(false);
 
   useEffect(() => {
     setSerialNumber(
@@ -250,6 +278,18 @@ function KimonoObiLabContent({
     // 初回マウント時のみ採番
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 着物ページ表示時に「01 帯」の最新シミュレート結果を自動連携
+  useEffect(() => {
+    if (itemType !== 'kimono') return;
+    if (hasInitializedObiSyncRef.current) return;
+    hasInitializedObiSyncRef.current = true;
+
+    const syncedObi = loadSyncedObiFromStorage();
+    if (syncedObi) {
+      setCustomObiUrl(syncedObi);
+    }
+  }, [itemType]);
 
   useEffect(() => {
     const nextItem = parseItemTypeParam(
@@ -310,6 +350,16 @@ function KimonoObiLabContent({
       setRotatedPatternUrl(src);
     }
   }, [activeBlobUrl, activeImageUrl, creationMode, itemType]);
+
+  // 持ち込み画像モード（帯ページ）のときも着物ページへ連携保存
+  useEffect(() => {
+    if (creationMode !== 'upload') return;
+    if (itemType !== 'hanhaba' && itemType !== 'kyobukuro') return;
+    const targetUrl = uploadedBlobUrl || uploadedImageUrl;
+    if (targetUrl) {
+      saveSyncedObiToStorage(targetUrl);
+    }
+  }, [creationMode, itemType, uploadedBlobUrl, uploadedImageUrl]);
 
   const updateGeometricPattern = useCallback(async () => {
     if (creationMode !== 'geometric') return;
@@ -392,6 +442,22 @@ function KimonoObiLabContent({
       }
     }
 
+    // 帯ページのシミュレート結果を40cmマスター基準（軽量800px）で自動保存し、着物ページと連携
+    if (itemType === 'hanhaba' || itemType === 'kyobukuro') {
+      try {
+        const syncedObiPng = await renderTiledGeometricPng(
+          svgDataUrl,
+          tileSize,
+          geoBgColor,
+          400,
+          800
+        );
+        saveSyncedObiToStorage(syncedObiPng);
+      } catch {
+        saveSyncedObiToStorage(svgDataUrl);
+      }
+    }
+
     const bgName = getColorNameFromHex(geoBgColor);
     const patName = getColorNameFromHex(geoPatternColor);
     let baseName = '無題';
@@ -410,6 +476,7 @@ function KimonoObiLabContent({
     }
   }, [
     creationMode,
+    itemType,
     geoPatternType,
     lineWidth,
     gapWidth,
