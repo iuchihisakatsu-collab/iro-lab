@@ -1,9 +1,12 @@
+// app/lib/orders/types.ts
 export type PlatformType = 'makeshop' | 'shopify';
 
 export type IroItemType =
   | 'hanhaba'
   | 'kyobukuro'
   | 'kimono'
+  | 'kimono_hitoe'
+  | 'kimono_awase'
   | 'zori'
   | 'haneri'
   | 'obiage';
