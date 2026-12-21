@@ -918,16 +918,41 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+function ensureSvgExplicitSize(dataUrl: string, size: number): string {
+  const prefix = 'data:image/svg+xml;charset=utf-8,';
+  if (!dataUrl.startsWith(prefix)) return dataUrl;
+  try {
+    const rawSvg = decodeURIComponent(dataUrl.slice(prefix.length));
+    const openTagMatch = rawSvg.match(/<svg\b[^>]*>/i);
+    if (!openTagMatch) return dataUrl;
+    const openTag = openTagMatch[0];
+    if (/\bwidth\s*=/i.test(openTag) && /\bheight\s*=/i.test(openTag)) return dataUrl;
+    const patchedTag = openTag.replace(
+      /<svg\b/i,
+      '<svg width="' + String(size) + '" height="' + String(size) + '"'
+    );
+    return prefix + encodeURIComponent(rawSvg.replace(openTag, patchedTag));
+  } catch {
+    return dataUrl;
+  }
+}
+
 async function createPatternTileMips(
   patternOutput: HanaoPatternOutput,
   baseSize: number
 ): Promise<HTMLCanvasElement[]> {
-  const tileImg = await loadImage(patternOutput.svgDataUrl);
+  const safeUrl = ensureSvgExplicitSize(patternOutput.svgDataUrl, baseSize);
+  const tileImg = await loadImage(safeUrl);
+  if (typeof tileImg.decode === 'function') {
+    try { await tileImg.decode(); } catch {}
+  }
   const base = document.createElement('canvas');
   base.width = baseSize;
   base.height = baseSize;
   const bCtx = base.getContext('2d');
   if (bCtx) {
+    bCtx.imageSmoothingEnabled = true;
+    bCtx.imageSmoothingQuality = 'high';
     bCtx.fillStyle = patternOutput.bgColor;
     bCtx.fillRect(0, 0, baseSize, baseSize);
     bCtx.drawImage(tileImg, 0, 0, baseSize, baseSize);
@@ -1151,11 +1176,11 @@ async function renderZoriHanaoFlatCanvas(params: {
 
   if (pattern.patternType !== 'plain') {
     try {
-      const tileImg = await loadImage(output.svgDataUrl);
       const pxPerCm = barW / Math.max(1, heightCm);
       const tilePx = Math.max(10, Math.min(96, (output.tileSizeMm / 10) * pxPerCm * 1.4));
-      const off = document.createElement('canvas');
       const sz = Math.max(10, Math.round(tilePx));
+      const tileImg = await loadImage(ensureSvgExplicitSize(output.svgDataUrl, sz));
+      const off = document.createElement('canvas');
       off.width = sz;
       off.height = sz;
       const oCtx = off.getContext('2d');
@@ -2905,7 +2930,7 @@ export default function ZoriPage() {
           <div className="text-[10px] text-neutral-700 font-medium leading-relaxed">{currentBatchSchedule}</div>
         )}
         <div className="text-[9.5px] text-neutral-500 leading-relaxed">
-          ※草履の納期は約2ヶ月です（年内ご注文→2月末納期 ／ 1月1日〜1月31日ご注文→3月末納期）。ご着用予定がお決まりの方は注文早めにお手続きください。
+          ※草履の納期は約2ヶ月です（年内ご注文→2月末納期 ／ 1月1日〜1月31日ご注文→3月末納期）。ご着用予定がお決まりの方はお早めにお手続きください。
         </div>
       </div>
 
@@ -2993,7 +3018,7 @@ export default function ZoriPage() {
       </div>
 
       <p className="text-[10px] text-neutral-400 leading-relaxed">
-        ※画面上のプレビューは仕上がりイメージです。モニター環境や裁断・仕立て位置により、実物の色味や柄の出方が若干異なる場合があります。
+        ※モニター環境や裁断・仕立て位置により、実物の色味や柄の出方が若干異なる場合があります。端末（iPad等）によりプレビュー柄がずれて見える場合も、実物は原寸データから綺麗にプリント・仕立てます。
       </p>
     </div>
   );
@@ -3008,7 +3033,7 @@ export default function ZoriPage() {
 
   return (
     <div className="h-[100dvh] overflow-hidden lg:h-auto lg:min-h-screen lg:overflow-visible bg-white lg:bg-[#fafafa] text-neutral-900 flex flex-col">
-      <LabHeader subtitle={'イロラボ｜草履（鼻緒' + ZORI_HANAO_FABRIC_LABEL + '・' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm）× 伝統色' + String(TRADITIONAL_COLORS.length) + '色 × 幾何学7柄'} />
+      <LabHeader subtitle={'イロラボ｜草履（鼻緒' + ZORI_HANAO_FABRIC_LABEL + '・' + String(printDims.widthCm) + '×' + String(printDims.heightCm) + 'cm）× 伝統色' + String(TRADITIONAL_COLORS.length) + '色 × 7柄（無地＋幾何学6種）'} />
 
       {isPrintMode && (
         <div className="shrink-0 border-b border-neutral-950 bg-neutral-950 text-white px-4 py-2.5 space-y-1.5 text-[11px]">
@@ -3082,9 +3107,9 @@ export default function ZoriPage() {
               </div>
             </div>
 
-            {/* 見え方イメージ注釈（PC・スマホ共通） */}
+            {/* 見え方イメージ・端末差注釈（PC・スマホ共通） */}
             <div className="border-b lg:border-b-0 lg:border-t border-neutral-200 bg-white px-3 py-1.5 text-[9.5px] text-neutral-500 leading-snug">
-              ※プレビューの見え方・柄の出方はイメージです。
+              ※端末（iPad等）によりプレビュー柄がずれて見える場合がありますが、実物は原寸データから綺麗にプリント・仕立てます。
             </div>
           </div>
         </div>
@@ -3186,7 +3211,7 @@ export default function ZoriPage() {
               />
             </div>
             <p className="mt-2.5 text-[10px] text-neutral-500 text-center">
-              ※プレビューの見え方・柄の出方はイメージです。
+              ※端末（iPad等）によりプレビュー柄がずれて見える場合がありますが、実物は原寸データから綺麗にプリント・仕立てます。
             </p>
           </div>
         </div>
