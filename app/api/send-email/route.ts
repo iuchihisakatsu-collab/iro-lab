@@ -4,7 +4,15 @@ import { Resend } from 'resend';
 
 export const runtime = 'nodejs';
 
-type ItemType = 'obiage' | 'haneri' | 'zori' | string;
+type ItemType =
+  | 'obiage'
+  | 'haneri'
+  | 'zori'
+  | 'hanhaba'
+  | 'kyobukuro'
+  | 'kimono_hitoe'
+  | 'kimono_awase'
+  | string;
 
 interface SendOrderEmailPayload {
   designId?: unknown;
@@ -28,15 +36,30 @@ interface SendOrderEmailPayload {
 
 const ITEM_TYPE_LABEL_MAP: Record<string, string> = {
   obiage: '帯揚げ（27×180cm）',
-  haneri: '半襟（27×160cm）',
-  zori: '草履（裏地・ツボ：オフホワイト #e2ded3 固定）',
+  haneri: '半衿（16×110cm）',
+  zori: '草履（鼻緒：塩瀬／裏地・ツボ：オフホワイト #e2ded3 固定）',
+  hanhaba: '半幅帯・角帯（随時受注生産・納期約2ヶ月）',
+  kyobukuro: '京袋帯（随時受注生産・納期約2ヶ月）',
+  kimono_hitoe: '単衣着物・浴衣（木綿／東レ セオα・随時受注生産・納期約3ヶ月）',
+  kimono_awase: '袷着物（東レ シルジェリー・随時受注生産・納期約3ヶ月）',
 };
 
 const ITEM_DEFAULT_PRICE_MAP: Record<string, string> = {
-  obiage: '6,600円（税込）',
-  haneri: '3,850円（税込）',
-  zori: '価格確定後反映',
+  obiage: '7,700円（税込）',
+  haneri: '4,950円（税込）',
+  zori: '22,000円（税込）',
+  hanhaba: '16,500円（税込）',
+  kyobukuro: '28,600円（税込）',
+  kimono_hitoe: '49,500円（税込）',
+  kimono_awase: '66,000円（税込）',
 };
+
+const TEXTILE_MASTER_ITEMS = new Set([
+  'hanhaba',
+  'kyobukuro',
+  'kimono_hitoe',
+  'kimono_awase',
+]);
 
 function asTrimmedString(value: unknown, maxLength = 500): string {
   if (typeof value !== 'string') return '';
@@ -110,7 +133,11 @@ function resolvePrintUrl(
         ? '/haneri'
         : itemType === 'zori'
           ? '/zori'
-          : '/obiage';
+          : itemType === 'kimono_hitoe' || itemType === 'kimono_awase'
+            ? '/kimono'
+            : itemType === 'hanhaba' || itemType === 'kyobukuro'
+              ? '/'
+              : '/obiage';
     const candidate = `${origin}${routePath}?print=1&spec=${encodeURIComponent(rawSpecParam)}`;
     return isSafeHttpUrl(candidate) ? candidate : '';
   }
@@ -151,8 +178,33 @@ function getJstDateParts(now = new Date()): {
   };
 }
 
-function resolveBatchSchedule(year: number, month: number, day: number): string {
+function resolveBatchSchedule(
+  year: number,
+  month: number,
+  day: number,
+  itemType: ItemType
+): string {
+  if (itemType === 'hanhaba' || itemType === 'kyobukuro') {
+    return '随時受注生産（ご注文確定から約2ヶ月でお届け予定）';
+  }
+  if (itemType === 'kimono_hitoe' || itemType === 'kimono_awase') {
+    return '随時受注生産（ご注文確定から約3ヶ月でお届け予定）';
+  }
+
   const yyyymmdd = year * 10000 + month * 100 + day;
+
+  if (itemType === 'zori') {
+    if (yyyymmdd <= 20261231) {
+      return '年内ご注文分（〜2026年12月31日 23:59決済完了分）→ 2027年2月末ごろ順次発送予定（納期約2ヶ月）';
+    }
+    if (yyyymmdd <= 20270131) {
+      return '1月ご注文分（2027年1月1日〜1月31日 23:59決済完了分）→ 2027年3月末ごろ順次発送予定（納期約2ヶ月）';
+    }
+    const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const shipYear = month + 2 > 12 ? year + 1 : year;
+    const shipMonth = ((month + 1) % 12) + 1;
+    return `${year}年${month}月1日〜${month}月${lastDayOfMonth}日 23:59決済完了分 → ${shipYear}年${shipMonth}月末ごろ順次発送予定（納期約2ヶ月）`;
+  }
 
   if (yyyymmdd <= 20270131) {
     return '第1回：〜2027年1月31日(日) 23:59決済完了分 → 2027年2月下旬ごろ順次発送予定';
@@ -180,7 +232,7 @@ function formatDetailEntries(details: unknown): Array<{ key: string; value: stri
     if (!key) continue;
     let value = '';
     if (typeof rawValue === 'string') {
-      value = asTrimmedString(rawValue, 300);
+      value = asTrimmedString(rawValue, 500);
     } else if (typeof rawValue === 'number' || typeof rawValue === 'boolean') {
       value = String(rawValue);
     }
@@ -232,6 +284,7 @@ export async function POST(req: Request) {
     }
 
     const itemType = asTrimmedString(body.itemType, 40) || 'obiage';
+    const isTextileMaster = TEXTILE_MASTER_ITEMS.has(itemType);
     const itemLabel = ITEM_TYPE_LABEL_MAP[itemType] || itemType;
     const title = asTrimmedString(body.title, 200) || '（無題）';
     const imageUrl =
@@ -249,9 +302,9 @@ export async function POST(req: Request) {
       rawSpecParam
     );
 
-    const specSummary = asTrimmedString(body.specSummary, 1000);
+    const specSummary = asTrimmedString(body.specSummary, 1500);
     const layoutLabel = asTrimmedString(body.layoutLabel, 120);
-    const dimensions = asTrimmedString(body.dimensions, 120);
+    const dimensions = asTrimmedString(body.dimensions, 160);
     const priceLabel =
       asTrimmedString(body.priceTaxIncluded, 80) ||
       ITEM_DEFAULT_PRICE_MAP[itemType] ||
@@ -263,7 +316,7 @@ export async function POST(req: Request) {
     const detailEntries = formatDetailEntries(body.details);
 
     const jst = getJstDateParts();
-    const batchSchedule = resolveBatchSchedule(jst.year, jst.month, jst.day);
+    const batchSchedule = resolveBatchSchedule(jst.year, jst.month, jst.day, itemType);
 
     const subject = `【iro-lab受注確認】${itemLabel} / ${designId}（${title}）`;
 
@@ -273,9 +326,9 @@ export async function POST(req: Request) {
       { label: 'デザイン名', value: title },
       { label: '販売価格目安', value: priceLabel },
       { label: '受信日時', value: jst.formatted },
-      { label: '締切・発送枠目安', value: batchSchedule },
+      { label: isTextileMaster ? '製作・納期目安' : '締切・発送枠目安', value: batchSchedule },
     ];
-    if (dimensions) infoRows.push({ label: '寸法', value: dimensions });
+    if (dimensions) infoRows.push({ label: '寸法・基準', value: dimensions });
     if (layoutLabel) infoRows.push({ label: '柄配置', value: layoutLabel });
     if (hankoText) infoRows.push({ label: '落款指定', value: hankoText });
     if (specSummary) infoRows.push({ label: '仕様メモ', value: specSummary });
@@ -289,10 +342,10 @@ export async function POST(req: Request) {
       .map(
         (row) => `
           <tr>
-            <th style="width:160px;text-align:left;padding:8px 10px;border:1px solid #e4e4e7;background:#f4f4f5;font-size:12px;color:#3f3f46;vertical-align:top;">
+            <th style="width:170px;text-align:left;padding:8px 10px;border:1px solid #e4e4e7;background:#f4f4f5;font-size:12px;color:#3f3f46;vertical-align:top;">
               ${escapeHtml(row.label)}
             </th>
-            <td style="padding:8px 10px;border:1px solid #e4e4e7;font-size:13px;color:#18181b;word-break:break-all;">
+            <td style="padding:8px 10px;border:1px solid #e4e4e7;font-size:13px;color:#18181b;word-break:break-all;white-space:pre-line;">
               ${escapeHtml(row.value)}
             </td>
           </tr>
@@ -300,21 +353,29 @@ export async function POST(req: Request) {
       )
       .join('');
 
+    const imageHeading = isTextileMaster
+      ? '40cm角マスター原画PNG（400mm×400mm／プリント用原寸データ）'
+      : '確認シートPNG（立体プレビュー＋展開図＋落款見本）';
+
+    const imageButtonLabel = isTextileMaster
+      ? '40cm角マスター原画PNGを開く / 保存する'
+      : '確認シート画像を開く / 保存する';
+
     const imageSectionHtml = safeImageUrl
       ? `
         <div style="margin:20px 0;padding:16px;border:1px solid #e4e4e7;background:#fafafa;">
-          <p style="margin:0 0 10px;font-size:13px;font-weight:bold;color:#18181b;">確認シートPNG（立体プレビュー＋展開図＋落款見本）</p>
+          <p style="margin:0 0 10px;font-size:13px;font-weight:bold;color:#18181b;">${escapeHtml(imageHeading)}</p>
           <p style="margin:0 0 12px;">
             <a href="${escapeHtml(safeImageUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 16px;background:#18181b;color:#ffffff;text-decoration:none;font-size:13px;font-weight:bold;border-radius:4px;">
-              確認シート画像を開く / 保存する
+              ${escapeHtml(imageButtonLabel)}
             </a>
           </p>
-          <img src="${escapeHtml(safeImageUrl)}" alt="確認シート" style="max-width:100%;height:auto;border:1px solid #d4d4d8;background:#ffffff;" />
+          <img src="${escapeHtml(safeImageUrl)}" alt="デザイン画像" style="max-width:100%;height:auto;border:1px solid #d4d4d8;background:#ffffff;" />
         </div>
       `
       : `
         <div style="margin:20px 0;padding:12px 16px;border:1px solid #fca5a5;background:#fef2f2;color:#991b1b;font-size:12px;">
-          確認シートPNGのURLが添付されていません。デザインIDと仕様URLで復元してください。
+          デザイン画像のURLが添付されていません。デザインIDと仕様詳細をご確認ください。
         </div>
       `;
 
@@ -335,11 +396,17 @@ export async function POST(req: Request) {
           </p>
         </div>
       `
-      : `
+      : isTextileMaster
+        ? ''
+        : `
         <div style="margin:20px 0;padding:12px 16px;border:1px solid #e4e4e7;background:#fafafa;color:#52525b;font-size:12px;">
           工場PC用 ?print=1 URL は未添付です（次工程で spec パラメータ連携を反映予定）。
         </div>
       `;
+
+    const introText = isTextileMaster
+      ? 'iro-lab の注文ボタンが押下されました。MakeShop 側の決済完了（名入れ欄のデザインID一致および選択オプション）を照合のうえ、随時受注生産として製作手配を進めてください。'
+      : 'iro-lab の注文ボタンが押下されました。MakeShop 側の決済完了（名入れ欄のデザインID一致）を照合のうえ、月次バッチへ組み込んでください。';
 
     const html = `
       <div style="font-family:sans-serif;max-width:720px;margin:0 auto;color:#18181b;line-height:1.6;">
@@ -348,7 +415,7 @@ export async function POST(req: Request) {
         </div>
         <div style="padding:20px 18px;border:1px solid #e4e4e7;border-top:none;background:#ffffff;">
           <p style="margin:0 0 16px;font-size:13px;color:#27272a;">
-            iro-lab の注文ボタンが押下されました。MakeShop 側の決済完了（名入れ欄のデザインID一致）を照合のうえ、月次バッチへ組み込んでください。
+            ${escapeHtml(introText)}
           </p>
           <table style="width:100%;border-collapse:collapse;margin-bottom:16px;">
             ${rowsHtml}
@@ -364,8 +431,8 @@ export async function POST(req: Request) {
       '',
       ...infoRows.map((row) => `${row.label}: ${row.value}`),
       '',
-      `確認シートPNG: ${safeImageUrl || '未添付'}`,
-      `工場PC用 ?print=1 URL: ${resolvedPrintUrl || '未添付'}`,
+      `${isTextileMaster ? '40cm角マスター原画PNG' : '確認シートPNG'}: ${safeImageUrl || '未添付'}`,
+      ...(resolvedPrintUrl ? [`工場PC用 ?print=1 URL: ${resolvedPrintUrl}`] : []),
     ];
 
     const resend = new Resend(apiKey);
